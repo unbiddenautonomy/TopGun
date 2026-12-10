@@ -1,0 +1,9 @@
+# Pinned with pip freeze at first install (blueprint 7.2). Python 3.12 or newer.
+iniconfig==2.3.0
+numpy==2.5.3
+packaging==26.3
+pillow==13.0.0.post1
+pluggy==1.6.0
+Pygments==2.21.0
+pyserial==3.5
+pytest==9.1.1

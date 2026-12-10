@@ -1,0 +1,8 @@
+.pio/
+managed_components/
+secrets.ini
+sdkconfig.split_fc
+sdkconfig.split_fc_sd
+sdkconfig.single_esp32
+dependencies.lock
+build/

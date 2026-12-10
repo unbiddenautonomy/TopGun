@@ -1,0 +1,994 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 60;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		0456D145A5D3AA732F41E6DA /* SetpointPump.swift in Sources */ = {
+			isa = PBXBuildFile;
+			fileRef = 7F5FAF91DBCD2C70E1AB5302;
+		};
+		08FAAFF1A47E375015EE99E7 /* StickView.swift in Sources */ = {
+			isa = PBXBuildFile;
+			fileRef = 3BEC01A1FA451F779758BF3D;
+		};
+		0A7E7FB4A8E394A2AE569694 /* ObjectTracker.swift in Sources */ = {
+			isa = PBXBuildFile;
+			fileRef = F33B76D8FA14CDCC5254435B;
+		};
+		0BC60A502CABDC2D1AE9F091 /* GestureControlSource.swift in Sources */ = {
+			isa = PBXBuildFile;
+			fileRef = 7B031D60513C094234A6BF96;
+		};
+		0DC37F41BAC05D46B240F1EB /* TrackingOverlayView.swift in Sources */ = {
+			isa = PBXBuildFile;
+			fileRef = 6F9BE4C0B1F54AB9BB8276E0;
+		};
+		1E8BC31D4950A0932F057FE9 /* Fixtures in Resources */ = {
+			isa = PBXBuildFile;
+			fileRef = F2285D60F247A80E50FD7D8B;
+		};
+		27A36E5CE81216FF0BF0DABA /* MonotonicClock.swift in Sources */ = {
+			isa = PBXBuildFile;
+			fileRef = 9EABA4B50BDD21716B2B083C;
+		};
+		2BC596D26C790D32266FB697 /* ControlSource.swift in Sources */ = {
+			isa = PBXBuildFile;
+			fileRef = D0EEEC1AB4B79B377DD20371;
+		};
+		2F2A38239A649CCBAC58C213 /* SettingsView.swift in Sources */ = {
+			isa = PBXBuildFile;
+			fileRef = 9696130C8CAA6F7A61448262;
+		};
+		3D6207C708010453CCCBAA92 /* TopGunApp.swift in Sources */ = {
+			isa = PBXBuildFile;
+			fileRef = 4DFF40F5FD4E5C3F412717BC;
+		};
+		47C1EF0F7C3CC209BE516534 /* HandPoseDetector.swift in Sources */ = {
+			isa = PBXBuildFile;
+			fileRef = B4115BE7C52ED4A93A2B16C0;
+		};
+		4F1B2832D41D7E7174D247A1 /* FrontCameraSource.swift in Sources */ = {
+			isa = PBXBuildFile;
+			fileRef = BE2164388EB249E23F28ACC9;
+		};
+		52452F802D4813D72699AE45 /* AssistControlSource.swift in Sources */ = {
+			isa = PBXBuildFile;
+			fileRef = C0600B3B24262551552EF36B;
+		};
+		55CAC5502AD7F357A743816E /* VideoPipeline.swift in Sources */ = {
+			isa = PBXBuildFile;
+			fileRef = CECECF20742CE55E151CD569;
+		};
+		64E973A5316CE91EAD0A73A3 /* FlightSession.swift in Sources */ = {
+			isa = PBXBuildFile;
+			fileRef = 1DC177BFE418685EC525E05B;
+		};
+		665A7F9CEE47FC85066F0BC6 /* ControlCoordinator.swift in Sources */ = {
+			isa = PBXBuildFile;
+			fileRef = EF17CC816F5301F4B036BDC7;
+		};
+		7623CEE4545C295C1680CD5B /* AssistPanelView.swift in Sources */ = {
+			isa = PBXBuildFile;
+			fileRef = E7E3B70875D20708D3A143DD;
+		};
+		77B0039FD1B8D38CEAA388AB /* JPEGDecoderTests.swift in Sources */ = {
+			isa = PBXBuildFile;
+			fileRef = 8F2A83CF2856A9CA4101F6A2;
+		};
+		79225A76D57098FBAF87DEF0 /* HandPoseClipTests.swift in Sources */ = {
+			isa = PBXBuildFile;
+			fileRef = CF681A6D6333E6656FD9B5A2;
+		};
+		7EDA356F3BCF2FAD0AD24389 /* LocalRecorder.swift in Sources */ = {
+			isa = PBXBuildFile;
+			fileRef = F5E56B5B1216ADDAA3046696;
+		};
+		818572CCD1A8B5EFC3BF073D /* DroneLink.swift in Sources */ = {
+			isa = PBXBuildFile;
+			fileRef = 35B444EC34FBD8BDDEBFE8EA;
+		};
+		846383CAE90472A99437C967 /* TelemetryStripView.swift in Sources */ = {
+			isa = PBXBuildFile;
+			fileRef = 223C8BEE05F305679C32BFF3;
+		};
+		859C35CB78D2A3CC91F29E3F /* HUDView.swift in Sources */ = {
+			isa = PBXBuildFile;
+			fileRef = 4A14A02CF28BA322FC29D408;
+		};
+		9305207549865841D9F2C3DD /* TouchStickSource.swift in Sources */ = {
+			isa = PBXBuildFile;
+			fileRef = 8779B6BF3C7C9C3FEC0C15E8;
+		};
+		A234CB0BC9912F553B555FEC /* GameControllerSource.swift in Sources */ = {
+			isa = PBXBuildFile;
+			fileRef = DC346EF715F62C5C39A2D2E2;
+		};
+		B5FCAB67445A2DF368BAE341 /* AppEnvironment.swift in Sources */ = {
+			isa = PBXBuildFile;
+			fileRef = CA21EEFFF24E2765DC584966;
+		};
+		BD45673DD7C9B681FF9D3D08 /* SDCardRemote.swift in Sources */ = {
+			isa = PBXBuildFile;
+			fileRef = E1246758CDE1100BA9DF5BA9;
+		};
+		BE81E82444348B76EB5A0907 /* ObjectTrackerClipTests.swift in Sources */ = {
+			isa = PBXBuildFile;
+			fileRef = 2C1A17016A1936F8A6C98418;
+		};
+		C0EB007DC422D3925DE8DD5C /* TopGunKit in Frameworks */ = {
+			isa = PBXBuildFile;
+			productRef = 86690D319B334D36116F3D15;
+		};
+		C3427C2B432A7A67BF723268 /* PreflightView.swift in Sources */ = {
+			isa = PBXBuildFile;
+			fileRef = 1090873B823F7D04913A8ED3;
+		};
+		C742335D96C06FE4771570BD /* GesturePanelView.swift in Sources */ = {
+			isa = PBXBuildFile;
+			fileRef = C42B745D55416D548F780D8E;
+		};
+		C7BC2FE62D848BFDBB5C103F /* DiagnosticsView.swift in Sources */ = {
+			isa = PBXBuildFile;
+			fileRef = 9CE023583DE312FC9DBDCD6E;
+		};
+		CCEEE7A1D37830A21E0D66CD /* DroneVideoView.swift in Sources */ = {
+			isa = PBXBuildFile;
+			fileRef = 6F66BBFBBEF348BD69758186;
+		};
+		D3BCC356DB6039A32FFDA815 /* VideoReceiver.swift in Sources */ = {
+			isa = PBXBuildFile;
+			fileRef = CB5295DB5607C44A0D6AA7F4;
+		};
+		D4C8C6F34039E4402D40138C /* ArmSliderView.swift in Sources */ = {
+			isa = PBXBuildFile;
+			fileRef = F95A4F39CD99C672E9BBEBF0;
+		};
+		EC9904C90C51F388DFAD8397 /* FlightLog.swift in Sources */ = {
+			isa = PBXBuildFile;
+			fileRef = 119FCDDC455838D23399BE5C;
+		};
+		F0F8820FED92D7258053DA49 /* LocalRecorderTests.swift in Sources */ = {
+			isa = PBXBuildFile;
+			fileRef = 6019D062D6B68A4FAA567AFB;
+		};
+		F5F10272E811B366BA138687 /* WiFiMonitor.swift in Sources */ = {
+			isa = PBXBuildFile;
+			fileRef = 467ABD5146A32D6752764043;
+		};
+		FF7AD0DDED612F6D395216F1 /* JPEGDecoder.swift in Sources */ = {
+			isa = PBXBuildFile;
+			fileRef = 6E757177FA150688D7ADDBB8;
+		};
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		CC24B3F6214E910756EB3AA6 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 46F86FAA6BBF9AC94A7E4595;
+			proxyType = 1;
+			remoteGlobalIDString = ACC9652797AB670E77D9DAEA;
+			remoteInfo = TopGun;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		1090873B823F7D04913A8ED3 /* PreflightView.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = PreflightView.swift;
+			sourceTree = "<group>";
+		};
+		119FCDDC455838D23399BE5C /* FlightLog.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = FlightLog.swift;
+			sourceTree = "<group>";
+		};
+		1DC177BFE418685EC525E05B /* FlightSession.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = FlightSession.swift;
+			sourceTree = "<group>";
+		};
+		223C8BEE05F305679C32BFF3 /* TelemetryStripView.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = TelemetryStripView.swift;
+			sourceTree = "<group>";
+		};
+		2C1A17016A1936F8A6C98418 /* ObjectTrackerClipTests.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = ObjectTrackerClipTests.swift;
+			sourceTree = "<group>";
+		};
+		35B444EC34FBD8BDDEBFE8EA /* DroneLink.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = DroneLink.swift;
+			sourceTree = "<group>";
+		};
+		38B1A894012B2188434A1C63 /* TopGun.app */ = {
+			isa = PBXFileReference;
+			explicitFileType = wrapper.application;
+			includeInIndex = 0;
+			path = TopGun.app;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		3BEC01A1FA451F779758BF3D /* StickView.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = StickView.swift;
+			sourceTree = "<group>";
+		};
+		467ABD5146A32D6752764043 /* WiFiMonitor.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = WiFiMonitor.swift;
+			sourceTree = "<group>";
+		};
+		4A14A02CF28BA322FC29D408 /* HUDView.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = HUDView.swift;
+			sourceTree = "<group>";
+		};
+		4DFF40F5FD4E5C3F412717BC /* TopGunApp.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = TopGunApp.swift;
+			sourceTree = "<group>";
+		};
+		6019D062D6B68A4FAA567AFB /* LocalRecorderTests.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = LocalRecorderTests.swift;
+			sourceTree = "<group>";
+		};
+		6E757177FA150688D7ADDBB8 /* JPEGDecoder.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = JPEGDecoder.swift;
+			sourceTree = "<group>";
+		};
+		6F66BBFBBEF348BD69758186 /* DroneVideoView.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = DroneVideoView.swift;
+			sourceTree = "<group>";
+		};
+		6F9BE4C0B1F54AB9BB8276E0 /* TrackingOverlayView.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = TrackingOverlayView.swift;
+			sourceTree = "<group>";
+		};
+		7B031D60513C094234A6BF96 /* GestureControlSource.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = GestureControlSource.swift;
+			sourceTree = "<group>";
+		};
+		7F5FAF91DBCD2C70E1AB5302 /* SetpointPump.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = SetpointPump.swift;
+			sourceTree = "<group>";
+		};
+		857E7A46FE0F888A48A7FA94 /* TopGunKit */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = wrapper;
+			name = TopGunKit;
+			path = ../TopGunKit;
+			sourceTree = "<group>";
+		};
+		8779B6BF3C7C9C3FEC0C15E8 /* TouchStickSource.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = TouchStickSource.swift;
+			sourceTree = "<group>";
+		};
+		8E659759C8228902BFA32BCB /* Info.plist */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.plist.xml;
+			path = Info.plist;
+			sourceTree = "<group>";
+		};
+		8F2A83CF2856A9CA4101F6A2 /* JPEGDecoderTests.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = JPEGDecoderTests.swift;
+			sourceTree = "<group>";
+		};
+		9696130C8CAA6F7A61448262 /* SettingsView.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = SettingsView.swift;
+			sourceTree = "<group>";
+		};
+		9CE023583DE312FC9DBDCD6E /* DiagnosticsView.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = DiagnosticsView.swift;
+			sourceTree = "<group>";
+		};
+		9EABA4B50BDD21716B2B083C /* MonotonicClock.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = MonotonicClock.swift;
+			sourceTree = "<group>";
+		};
+		A458981285152F47479D11C5 /* TopGunTests.xctest */ = {
+			isa = PBXFileReference;
+			explicitFileType = wrapper.cfbundle;
+			includeInIndex = 0;
+			path = TopGunTests.xctest;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		B4115BE7C52ED4A93A2B16C0 /* HandPoseDetector.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = HandPoseDetector.swift;
+			sourceTree = "<group>";
+		};
+		BE2164388EB249E23F28ACC9 /* FrontCameraSource.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = FrontCameraSource.swift;
+			sourceTree = "<group>";
+		};
+		C0600B3B24262551552EF36B /* AssistControlSource.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = AssistControlSource.swift;
+			sourceTree = "<group>";
+		};
+		C42B745D55416D548F780D8E /* GesturePanelView.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = GesturePanelView.swift;
+			sourceTree = "<group>";
+		};
+		CA21EEFFF24E2765DC584966 /* AppEnvironment.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = AppEnvironment.swift;
+			sourceTree = "<group>";
+		};
+		CB5295DB5607C44A0D6AA7F4 /* VideoReceiver.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = VideoReceiver.swift;
+			sourceTree = "<group>";
+		};
+		CECECF20742CE55E151CD569 /* VideoPipeline.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = VideoPipeline.swift;
+			sourceTree = "<group>";
+		};
+		CF681A6D6333E6656FD9B5A2 /* HandPoseClipTests.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = HandPoseClipTests.swift;
+			sourceTree = "<group>";
+		};
+		D0EEEC1AB4B79B377DD20371 /* ControlSource.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = ControlSource.swift;
+			sourceTree = "<group>";
+		};
+		DC346EF715F62C5C39A2D2E2 /* GameControllerSource.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = GameControllerSource.swift;
+			sourceTree = "<group>";
+		};
+		E1246758CDE1100BA9DF5BA9 /* SDCardRemote.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = SDCardRemote.swift;
+			sourceTree = "<group>";
+		};
+		E7E3B70875D20708D3A143DD /* AssistPanelView.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = AssistPanelView.swift;
+			sourceTree = "<group>";
+		};
+		EF17CC816F5301F4B036BDC7 /* ControlCoordinator.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = ControlCoordinator.swift;
+			sourceTree = "<group>";
+		};
+		F2285D60F247A80E50FD7D8B /* Fixtures */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = folder;
+			path = Fixtures;
+			sourceTree = "<group>";
+		};
+		F33B76D8FA14CDCC5254435B /* ObjectTracker.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = ObjectTracker.swift;
+			sourceTree = "<group>";
+		};
+		F5E56B5B1216ADDAA3046696 /* LocalRecorder.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = LocalRecorder.swift;
+			sourceTree = "<group>";
+		};
+		F95A4F39CD99C672E9BBEBF0 /* ArmSliderView.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = ArmSliderView.swift;
+			sourceTree = "<group>";
+		};
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		184A3D3AC0D7ED7B182F4110 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				C0EB007DC422D3925DE8DD5C,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		F95508156930C50D66CE133E /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		086F6B582549AFDDC51618DB /* TopGunTests */ = {
+			isa = PBXGroup;
+			children = (
+				CF681A6D6333E6656FD9B5A2,
+				8F2A83CF2856A9CA4101F6A2,
+				6019D062D6B68A4FAA567AFB,
+				2C1A17016A1936F8A6C98418,
+				F2285D60F247A80E50FD7D8B,
+			);
+			path = TopGunTests;
+			sourceTree = "<group>";
+		};
+		18E67E36B9A791BD30D1D2A4 /* Control */ = {
+			isa = PBXGroup;
+			children = (
+				C0600B3B24262551552EF36B,
+				EF17CC816F5301F4B036BDC7,
+				D0EEEC1AB4B79B377DD20371,
+				DC346EF715F62C5C39A2D2E2,
+				7B031D60513C094234A6BF96,
+				8779B6BF3C7C9C3FEC0C15E8,
+			);
+			path = Control;
+			sourceTree = "<group>";
+		};
+		1ED60A40D6DCB28E089B8086 /* Video */ = {
+			isa = PBXGroup;
+			children = (
+				6F66BBFBBEF348BD69758186,
+				6E757177FA150688D7ADDBB8,
+				CECECF20742CE55E151CD569,
+				CB5295DB5607C44A0D6AA7F4,
+			);
+			path = Video;
+			sourceTree = "<group>";
+		};
+		22D2EDA026D7605D46B3683C /* UI */ = {
+			isa = PBXGroup;
+			children = (
+				F95A4F39CD99C672E9BBEBF0,
+				E7E3B70875D20708D3A143DD,
+				9CE023583DE312FC9DBDCD6E,
+				C42B745D55416D548F780D8E,
+				4A14A02CF28BA322FC29D408,
+				1090873B823F7D04913A8ED3,
+				9696130C8CAA6F7A61448262,
+				3BEC01A1FA451F779758BF3D,
+				223C8BEE05F305679C32BFF3,
+				6F9BE4C0B1F54AB9BB8276E0,
+			);
+			path = UI;
+			sourceTree = "<group>";
+		};
+		24338F6A61AE36FF607DC4F5 /* TopGun */ = {
+			isa = PBXGroup;
+			children = (
+				5C5D9B1A65DD5237DABBA299,
+				D309700BCB16458A28244B73,
+				1ED60A40D6DCB28E089B8086,
+				4D408BE6EF73AFA1C69DAB9C,
+				18E67E36B9A791BD30D1D2A4,
+				78772CE72568582630FA1CFB,
+				9108EC8B9DE18A31BA715391,
+				22D2EDA026D7605D46B3683C,
+			);
+			path = TopGun;
+			sourceTree = "<group>";
+		};
+		2AC8BA37DAC32D5437812408 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				38B1A894012B2188434A1C63,
+				A458981285152F47479D11C5,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		4D408BE6EF73AFA1C69DAB9C /* Vision */ = {
+			isa = PBXGroup;
+			children = (
+				BE2164388EB249E23F28ACC9,
+				B4115BE7C52ED4A93A2B16C0,
+				F33B76D8FA14CDCC5254435B,
+			);
+			path = Vision;
+			sourceTree = "<group>";
+		};
+		4EAE695AD1F489F78EA3E1C6 = {
+			isa = PBXGroup;
+			children = (
+				24338F6A61AE36FF607DC4F5,
+				086F6B582549AFDDC51618DB,
+				9B1D0F866AC7250CA9E2BCB2,
+				2AC8BA37DAC32D5437812408,
+			);
+			sourceTree = "<group>";
+		};
+		5C5D9B1A65DD5237DABBA299 /* App */ = {
+			isa = PBXGroup;
+			children = (
+				CA21EEFFF24E2765DC584966,
+				4DFF40F5FD4E5C3F412717BC,
+				8E659759C8228902BFA32BCB,
+			);
+			path = App;
+			sourceTree = "<group>";
+		};
+		78772CE72568582630FA1CFB /* Recording */ = {
+			isa = PBXGroup;
+			children = (
+				F5E56B5B1216ADDAA3046696,
+				E1246758CDE1100BA9DF5BA9,
+			);
+			path = Recording;
+			sourceTree = "<group>";
+		};
+		9108EC8B9DE18A31BA715391 /* Flight */ = {
+			isa = PBXGroup;
+			children = (
+				119FCDDC455838D23399BE5C,
+				1DC177BFE418685EC525E05B,
+			);
+			path = Flight;
+			sourceTree = "<group>";
+		};
+		9B1D0F866AC7250CA9E2BCB2 /* Packages */ = {
+			isa = PBXGroup;
+			children = (
+				857E7A46FE0F888A48A7FA94,
+			);
+			name = Packages;
+			sourceTree = "<group>";
+		};
+		D309700BCB16458A28244B73 /* Link */ = {
+			isa = PBXGroup;
+			children = (
+				35B444EC34FBD8BDDEBFE8EA,
+				9EABA4B50BDD21716B2B083C,
+				7F5FAF91DBCD2C70E1AB5302,
+				467ABD5146A32D6752764043,
+			);
+			path = Link;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		ACC9652797AB670E77D9DAEA /* TopGun */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 6806CF7B08C9A4DEF250C948;
+			buildPhases = (
+				E619FD91F7807FBFE25AE60E,
+				184A3D3AC0D7ED7B182F4110,
+				22EF4D5156DF8BFEACA23EFA,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = TopGun;
+			packageProductDependencies = (
+				86690D319B334D36116F3D15,
+			);
+			productName = TopGun;
+			productReference = 38B1A894012B2188434A1C63;
+			productType = "com.apple.product-type.application";
+		};
+		EAD339D2F2744DEFF36925C1 /* TopGunTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A5459CF21EF7A48607DDD8C3;
+			buildPhases = (
+				898EF0A2DB898F1891B8E272,
+				F95508156930C50D66CE133E,
+				29C27052166B89BB45C71A44,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				F3E75A155148E7339C313A5F,
+			);
+			name = TopGunTests;
+			packageProductDependencies = (
+				F5149CD0B606A44B3EAE92B1,
+			);
+			productName = TopGunTests;
+			productReference = A458981285152F47479D11C5;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		46F86FAA6BBF9AC94A7E4595 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 1600;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+					ACC9652797AB670E77D9DAEA = {
+						CreatedOnToolsVersion = 16.0;
+					};
+					EAD339D2F2744DEFF36925C1 = {
+						CreatedOnToolsVersion = 16.0;
+						TestTargetID = ACC9652797AB670E77D9DAEA;
+					};
+				};
+			};
+			buildConfigurationList = A1806D8FE767B99D399E13F3;
+			compatibilityVersion = "Xcode 15.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = 4EAE695AD1F489F78EA3E1C6;
+			packageReferences = (
+				B02D8C51C7A9D789752E2057,
+			);
+			productRefGroup = 2AC8BA37DAC32D5437812408;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				ACC9652797AB670E77D9DAEA,
+				EAD339D2F2744DEFF36925C1,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		22EF4D5156DF8BFEACA23EFA /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		29C27052166B89BB45C71A44 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				1E8BC31D4950A0932F057FE9,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		898EF0A2DB898F1891B8E272 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				79225A76D57098FBAF87DEF0,
+				77B0039FD1B8D38CEAA388AB,
+				F0F8820FED92D7258053DA49,
+				BE81E82444348B76EB5A0907,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		E619FD91F7807FBFE25AE60E /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B5FCAB67445A2DF368BAE341,
+				3D6207C708010453CCCBAA92,
+				818572CCD1A8B5EFC3BF073D,
+				27A36E5CE81216FF0BF0DABA,
+				0456D145A5D3AA732F41E6DA,
+				F5F10272E811B366BA138687,
+				CCEEE7A1D37830A21E0D66CD,
+				FF7AD0DDED612F6D395216F1,
+				55CAC5502AD7F357A743816E,
+				D3BCC356DB6039A32FFDA815,
+				4F1B2832D41D7E7174D247A1,
+				47C1EF0F7C3CC209BE516534,
+				0A7E7FB4A8E394A2AE569694,
+				52452F802D4813D72699AE45,
+				665A7F9CEE47FC85066F0BC6,
+				2BC596D26C790D32266FB697,
+				A234CB0BC9912F553B555FEC,
+				0BC60A502CABDC2D1AE9F091,
+				9305207549865841D9F2C3DD,
+				7EDA356F3BCF2FAD0AD24389,
+				BD45673DD7C9B681FF9D3D08,
+				EC9904C90C51F388DFAD8397,
+				64E973A5316CE91EAD0A73A3,
+				D4C8C6F34039E4402D40138C,
+				7623CEE4545C295C1680CD5B,
+				C7BC2FE62D848BFDBB5C103F,
+				C742335D96C06FE4771570BD,
+				859C35CB78D2A3CC91F29E3F,
+				C3427C2B432A7A67BF723268,
+				2F2A38239A649CCBAC58C213,
+				08FAAFF1A47E375015EE99E7,
+				846383CAE90472A99437C967,
+				0DC37F41BAC05D46B240F1EB,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		F3E75A155148E7339C313A5F /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = ACC9652797AB670E77D9DAEA;
+			targetProxy = CC24B3F6214E910756EB3AA6;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		2E90775B077C2FEDFB3BF59E /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.example.topgun.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/TopGun.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/TopGun";
+			};
+			name = Release;
+		};
+		48BC085BBF9BBAAE51532390 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.example.topgun.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/TopGun.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/TopGun";
+			};
+			name = Debug;
+		};
+		5EFECA87EDB6D40348F6D7C5 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = NO;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_PREVIEWS = NO;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = TopGun/App/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.example.topgun;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		6AFE22E70BE079CBB63426F8 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = NO;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		A08235453F87891B35190264 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = NO;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_PREVIEWS = NO;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = TopGun/App/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.example.topgun;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+		D48F58F8CA231B2301441318 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_NS_ASSERTIONS = YES;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_COMPILATION_MODE = singlefile;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		6806CF7B08C9A4DEF250C948 /* Build configuration list for PBXNativeTarget "TopGun" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				5EFECA87EDB6D40348F6D7C5,
+				A08235453F87891B35190264,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A1806D8FE767B99D399E13F3 /* Build configuration list for PBXProject "TopGun" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				D48F58F8CA231B2301441318,
+				6AFE22E70BE079CBB63426F8,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A5459CF21EF7A48607DDD8C3 /* Build configuration list for PBXNativeTarget "TopGunTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				48BC085BBF9BBAAE51532390,
+				2E90775B077C2FEDFB3BF59E,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		B02D8C51C7A9D789752E2057 /* XCLocalSwiftPackageReference "../TopGunKit" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = ../TopGunKit;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		86690D319B334D36116F3D15 /* TopGunKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = TopGunKit;
+		};
+		F5149CD0B606A44B3EAE92B1 /* TopGunKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = TopGunKit;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = 46F86FAA6BBF9AC94A7E4595 /* Project object */;
+}

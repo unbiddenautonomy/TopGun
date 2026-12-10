@@ -1,0 +1,27 @@
+# Secrets: copy firmware/secrets.example.ini to firmware/secrets.ini and fill it in. Never commit the copy.
+firmware/secrets.ini
+
+# Firmware builds
+firmware/.pio/
+firmware/build*/
+firmware/sdkconfig
+firmware/sdkconfig.old
+firmware/managed_components/
+firmware/dependencies.lock
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+venv/
+
+# Swift and Xcode
+ios/TopGunKit/.build/
+ios/TopGunKit/.swiftpm/
+*.xcodeproj/xcuserdata/
+*.xcodeproj/project.xcworkspace/xcuserdata/
+*.xcworkspace/xcuserdata/
+DerivedData/
+
+.DS_Store

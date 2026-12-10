@@ -1,0 +1,309 @@
+"""mock_app.py against mock_drone.py: sessions, the command table, the state machine rows the mock covers,
+the scenarios, and video. Runs in-process on a simulated clock, plus one real UDP round trip on localhost."""
+
+import io
+import socket
+import threading
+import time
+
+import pytest
+from PIL import Image
+
+from loopback import APP_ADDR, run_loopback
+from mock_app import AppClient, ScriptRunner, run
+from mock_drone import DroneConfig, MockDrone, setpoint_report, synthetic_source
+from tglp import codec as c
+
+FLOOR = {"throttle_cmd": -10000, "flags": ["THR_RELATIVE"], "source": "TOUCH"}
+
+
+def arm_and_fly(extra_steps, takeoff_at=2500):
+    steps = [
+        {"at_ms": 0, "setpoint": FLOOR},
+        {"at_ms": 0, "expect": {"state": "DISARMED_SAFE", "flags_set": ["CALIBRATED", "LINK_OK"]}, "within_ms": 2400},
+        {"at_ms": takeoff_at, "command": "ARM", "expect_result": "OK"},
+        {"at_ms": takeoff_at + 200, "setpoint": {"throttle_cmd": 4000}},
+        {"at_ms": takeoff_at + 200, "expect": {"state": "MANUAL_FLIGHT", "last_reason": "TAKEOFF_THROTTLE"},
+         "within_ms": 600},
+        {"at_ms": takeoff_at + 1500, "setpoint": {"throttle_cmd": 0}},
+    ]
+    return {"steps": steps + extra_steps}
+
+
+def test_arm_takeoff_hover_and_land_with_the_stick():
+    script = arm_and_fly([
+        {"at_ms": 7000, "expect": {"state": "MANUAL_FLIGHT", "alt_cm_min": 30, "flags_set": ["AIRBORNE", "HOVER_VALID"]},
+         "within_ms": 200},
+        {"at_ms": 7000, "setpoint": {"throttle_cmd": -10000}},
+        {"at_ms": 9100, "expect": {"state": "ARMED_IDLE", "last_reason": "LANDED_STICK"}, "within_ms": 300},
+        {"at_ms": 9500, "command": "DISARM", "expect_result": "OK"},
+        {"at_ms": 9600, "expect": {"state": "DISARMED_SAFE", "flags_clear": ["MOTORS_LIVE"]}, "within_ms": 200},
+    ])
+    runner, drone = run_loopback(script)
+    assert runner.failures == []
+    # With the learned hover command the thrust balances the weight: the climb rate no longer changes.
+    # There is no altitude hold (none in the firmware either), so the take-off climb rate remains.
+    alt = {t - runner.t0_ms: x.alt_cm for t, x in runner.client.telemetry_log}
+    near = lambda ms: alt[min(alt, key=lambda k: abs(k - ms))]  # noqa: E731
+    rate1 = near(6400) - near(6000)
+    rate2 = near(6800) - near(6400)
+    assert abs(rate2 - rate1) < 20   # drag alone, about 0.6 m/s2 at the take-off climb rate
+
+
+def test_link_loss_hold_descend_and_descend_complete():
+    script = arm_and_fly([
+        {"at_ms": 6000, "stop_setpoints": True},
+        {"at_ms": 6000, "expect": {"state": "FAILSAFE_HOLD_OR_DESCEND", "last_reason": "LINK_LOSS",
+                                   "flags_set": ["FS_PHASE_HOLD"]}, "within_ms": 600},
+        {"at_ms": 7200, "expect": {"flags_set": ["FS_PHASE_DESCEND"]}, "within_ms": 600},
+        # Descend phase from about 7500 ms, complete after 1000 + FS_DESCEND_HOLD_MS + 4000 ms.
+        {"at_ms": 15000, "expect": {"state": "DISARMED_SAFE", "last_reason": "DESCEND_COMPLETE"}, "within_ms": 1000},
+    ])
+    runner, drone = run_loopback(script)
+    assert runner.failures == []
+    # The hold entered 500 ms after the last setpoint, within one tick.
+    sc = [e for e in runner.client.events if e.event_code == c.EventCode.STATE_CHANGE and e.arg1 == 6]
+    assert sc and sc[0].arg2 == c.Reason.LINK_LOSS
+
+
+def test_link_recovered_during_hold_returns_to_manual():
+    script = arm_and_fly([
+        {"at_ms": 6000, "stop_setpoints": True},
+        {"at_ms": 6650, "setpoint": {"throttle_cmd": 0}},
+        {"at_ms": 6650, "expect": {"state": "MANUAL_FLIGHT", "last_reason": "LINK_RECOVERED"}, "within_ms": 400},
+    ])
+    assert run_loopback(script)[0].failures == []
+
+
+def test_land_then_resume():
+    script = arm_and_fly([
+        {"at_ms": 6000, "command": "LAND", "expect_result": "OK"},
+        {"at_ms": 6100, "expect": {"state": "FAILSAFE_HOLD_OR_DESCEND", "flags_set": ["FS_PHASE_DESCEND"]}, "within_ms": 200},
+        {"at_ms": 7000, "command": "RESUME", "expect_result": "OK"},
+        {"at_ms": 7100, "expect": {"state": "MANUAL_FLIGHT", "last_reason": "CMD_RESUME"}, "within_ms": 200},
+    ])
+    assert run_loopback(script)[0].failures == []
+
+
+def test_estop_and_clear_emergency():
+    script = arm_and_fly([
+        {"at_ms": 5000, "command": "ESTOP", "expect_result": "OK"},
+        {"at_ms": 5100, "expect": {"state": "EMERGENCY_DISARMED", "last_reason": "CMD_ESTOP", "prearm_set": ["EMERGENCY_LATCHED"]},
+         "within_ms": 200},
+        {"at_ms": 5500, "command": "CLEAR_EMERGENCY", "expect_result": "ERR_STATE"},
+        {"at_ms": 7300, "command": "CLEAR_EMERGENCY", "expect_result": "OK"},
+        {"at_ms": 7400, "expect": {"state": "DISARMED_SAFE", "last_reason": "CMD_CLEAR_EMERGENCY"}, "within_ms": 200},
+    ])
+    assert run_loopback(script)[0].failures == []
+
+
+def test_estop_setpoint_flag():
+    script = arm_and_fly([
+        {"at_ms": 5000, "setpoint": {"flags": ["THR_RELATIVE", "ESTOP"]}},
+        {"at_ms": 5000, "expect": {"state": "EMERGENCY_DISARMED", "last_reason": "CMD_ESTOP"}, "within_ms": 200},
+    ])
+    assert run_loopback(script)[0].failures == []
+
+
+def test_prearm_refusals():
+    script = {"app_flags": [], "steps": [
+        {"at_ms": 0, "setpoint": {"throttle_cmd": 2000, "flags": ["THR_RELATIVE"], "source": "TOUCH"}},
+        {"at_ms": 2500, "command": "ARM", "expect_result": "ERR_PREARM"},
+        {"at_ms": 2600, "expect": {"prearm_set": ["THROTTLE_NOT_LOW", "APP_NOT_FOREGROUND"]}, "within_ms": 100},
+        {"at_ms": 2700, "command": "ARM", "arg0": 0x12345678, "expect_result": "ERR_TOKEN"},
+        {"at_ms": 2800, "app_flags": ["APP_FOREGROUND"], "setpoint": {"throttle_cmd": -10000}},
+        {"at_ms": 3000, "command": "ARM", "expect_result": "OK"},
+    ]}
+    runner, drone = run_loopback(script)
+    assert runner.failures == []
+    assert any(e.event_code == c.EventCode.PREARM_FAIL for e in runner.client.events)
+
+
+def test_idle_timeout_and_arm_refused_by_flight_controller():
+    script = {"steps": [
+        {"at_ms": 0, "setpoint": FLOOR},
+        {"at_ms": 2500, "command": "ARM", "expect_result": "OK"},
+        {"at_ms": 7400, "expect": {"state": "DISARMED_SAFE", "last_reason": "IDLE_TIMEOUT"}, "within_ms": 300},
+    ]}
+    assert run_loopback(script)[0].failures == []
+    script = {"steps": [
+        {"at_ms": 0, "setpoint": FLOOR},
+        {"at_ms": 2500, "command": "ARM", "expect_result": "OK"},
+        {"at_ms": 2700, "setpoint": {"throttle_cmd": 4000}},
+        {"at_ms": 3900, "expect": {"state": "DISARMED_SAFE", "last_reason": "FC_ARM_REFUSED"}, "within_ms": 300},
+    ]}
+    runner, _ = run_loopback(script, DroneConfig(scenario="arm_refused"))
+    assert runner.failures == []
+    assert any(e.event_code == c.EventCode.FC_ARM_REFUSED for e in runner.client.events)
+
+
+def test_parameters_and_unsupported_commands():
+    script = {"steps": [
+        {"at_ms": 0, "setpoint": FLOOR},
+        {"at_ms": 2000, "command": "GET_PARAM", "arg0": 5, "expect_result": "OK"},
+        {"at_ms": 2050, "command": "SET_PARAM", "arg0": 5, "arg1": 99999, "expect_result": "ERR_ARG"},
+        {"at_ms": 2100, "command": "SET_PARAM", "arg0": 23, "arg1": 1, "expect_result": "ERR_UNSUPPORTED"},
+        {"at_ms": 2150, "command": "SET_PARAM", "arg0": 5, "arg1": 7000, "expect_result": "OK"},
+        {"at_ms": 2200, "command": "SAVE_PARAMS", "expect_result": "OK"},
+        {"at_ms": 2250, "command": "CALIBRATE", "arg0": 2, "expect_result": "ERR_UNSUPPORTED"},
+        {"at_ms": 2300, "command": "SD_RECORD", "arg0": 1, "expect_result": "ERR_UNSUPPORTED"},
+        {"at_ms": 2350, "command": "SET_VIDEO_PROFILE", "arg0": 0, "arg1": 0, "expect_result": "OK"},
+        {"at_ms": 2400, "command": 0x42, "expect_result": "ERR_UNSUPPORTED"},
+        {"at_ms": 2450, "command": "RESUME", "expect_result": "ERR_STATE"},
+    ]}
+    runner, drone = run_loopback(script)
+    assert runner.failures == []
+    assert drone.params[5] == 7000 and drone.saved_params[5] == 7000
+    assert drone.video_profile == 0
+
+
+def test_command_retry_is_answered_from_the_ack_cache():
+    drone = MockDrone(DroneConfig(), 0)
+    app = AppClient()
+    now = 0
+    while app.session_id is None:
+        for p in app.tick(now):
+            for r, _ in drone.handle(p, APP_ADDR, now):
+                app.on_control(r, now)
+        drone.tick(now)
+        now += 10
+    while drone.state != c.FlightState.DISARMED_SAFE:
+        drone.tick(now)
+        now += 10
+    first = app.command(c.CommandId.CALIBRATE, 1, 0, now)
+    acks = drone.handle(first, APP_ADDR, now)
+    retry = c.encode(c.decode(first)[1], app.session_id, 99, now + 50)
+    again = drone.handle(retry, APP_ADDR, now + 50)
+    assert c.decode(acks[0][0])[1] == c.decode(again[0][0])[1]
+    assert drone.state == c.FlightState.CALIBRATING
+
+
+def test_session_rules():
+    drone = MockDrone(DroneConfig(), 0)
+    for t in range(0, 2000, 10):
+        drone.tick(t)
+
+    def hello(nonce, addr, t, proto=(1, 1)):
+        h = c.Hello(proto_min=proto[0], proto_max=proto[1], session_nonce=nonce)
+        out = drone.handle(c.encode(h, 0, t, t), addr, t)
+        return c.decode(out[0][0])[1]
+
+    a = hello(1, ("192.168.4.2", 5000), 2000)
+    assert a.result == c.HelloResult.OK and a.session_nonce_echo == 1
+    same = hello(1, ("192.168.4.2", 5001), 2010)
+    assert same.result == c.HelloResult.OK and same.session_id == a.session_id      # re-bind
+    replaced = hello(2, ("192.168.4.3", 5000), 2020)                                # state 2: replace
+    assert replaced.result == c.HelloResult.OK and replaced.session_id != a.session_id
+    assert hello(3, ("192.168.4.4", 5000), 2030, proto=(2, 3)).result == c.HelloResult.VERSION
+    codes = [(e.event_code, e.arg0) for e in drone.events if e.event_code == c.EventCode.SESSION]
+    assert codes == [(c.EventCode.SESSION, 1), (c.EventCode.SESSION, 3), (c.EventCode.SESSION, 2)]
+    # A peer that is not bound is dropped.
+    hb = c.encode(c.Heartbeat(app_flags=1), replaced.session_id, 1, 2040)
+    assert drone.handle(hb, ("192.168.4.9", 1), 2040) == [] and drone.counters["drop_peer"] == 1
+    hb = c.encode(c.Heartbeat(app_flags=1), 0x1234, 1, 2040)
+    assert drone.handle(hb, ("192.168.4.3", 5000), 2040) == [] and drone.counters["drop_session"] == 1
+
+
+def test_busy_while_flying_and_scenarios_busy_and_version():
+    for scenario, result in (("busy", c.HelloResult.BUSY), ("version", c.HelloResult.VERSION)):
+        drone = MockDrone(DroneConfig(scenario=scenario), 0)
+        drone.tick(500)
+        out = drone.handle(c.encode(c.Hello(session_nonce=5), 0, 0, 500), APP_ADDR, 500)
+        assert c.decode(out[0][0])[1].result == result
+
+
+def test_stale_setpoints_are_not_applied():
+    drone = MockDrone(DroneConfig(), 0)
+    drone.tick(2000)
+    drone.handle(c.encode(c.Hello(session_nonce=5), 0, 0, 2000), APP_ADDR, 2000)
+    sid = drone.session.session_id
+    drone.handle(c.encode(c.Setpoint(throttle_cmd=-10000, flags=1), sid, 1, 2000), APP_ADDR, 2000)   # d_min 0
+    drone.handle(c.encode(c.Setpoint(throttle_cmd=500, flags=1), sid, 2, 2000), APP_ADDR, 2200)      # 200 ms late
+    assert drone.counters["stale_setpoint"] == 1 and drone.sp.throttle_cmd == -10000
+
+
+@pytest.mark.parametrize("scenario,code", [
+    ("low_battery", c.EventCode.BATTERY),
+    ("degrade_ladder", c.EventCode.DEGRADE_CHANGE),
+    ("sd_states", c.EventCode.SD_STATE),
+])
+def test_event_scenarios(scenario, code):
+    script = arm_and_fly([{"at_ms": 30000, "expect": {}, "within_ms": 100}]) if scenario == "low_battery" else \
+        {"steps": [{"at_ms": 0, "setpoint": FLOOR}, {"at_ms": 30000, "expect": {}, "within_ms": 100}]}
+    runner, drone = run_loopback(script, DroneConfig(scenario=scenario))
+    assert any(e.event_code == code for e in runner.client.events)
+    if scenario == "degrade_ladder":
+        levels = [e.arg1 for e in runner.client.events if e.event_code == code]
+        assert levels[:4] == [1, 2, 3, 4]
+    if scenario == "low_battery":
+        levels = [e.arg0 for e in runner.client.events if e.event_code == code]
+        assert levels[:2] == [1, 2]
+        reasons = [e.arg2 for e in runner.client.events if e.event_code == c.EventCode.STATE_CHANGE]
+        assert c.Reason.LOW_BATT_LAND in reasons
+
+
+def test_reboot_mid_session_changes_boot_id():
+    script = {"steps": [{"at_ms": 0, "setpoint": FLOOR}, {"at_ms": 22000, "expect": {}, "within_ms": 100}]}
+
+    def hook(now, drone, runner):
+        # The app's telemetry timeout: no telemetry for 1000 ms starts the reconnect cycle.
+        cl = runner.client
+        if cl.session_id is not None and cl.telemetry_ms is not None and now - cl.telemetry_ms > 1000:
+            cl.lose_session()
+
+    runner, drone = run_loopback(script, DroneConfig(scenario="reboot_mid_session"), hooks=hook)
+    assert len(set(runner.client.boot_ids)) == 2
+
+
+def test_video_frames_arrive_and_decode():
+    script = {"steps": [{"at_ms": 0, "setpoint": FLOOR}, {"at_ms": 2000, "expect": {}, "within_ms": 100}]}
+    runner, drone = run_loopback(script, DroneConfig(fps=10), frame_source=synthetic_source())
+    frames = runner.client.frames
+    assert len(frames) >= 15
+    img = Image.open(io.BytesIO(frames[-1]))
+    assert img.size == (640, 480)
+
+
+def test_setpoint_report():
+    log = [(i * 20, i) for i in range(100)] + [(2100, 100)]
+    text = setpoint_report(log, 0, 3000)
+    assert "gaps over 40 ms 1 of 100" in text
+
+
+def test_real_udp_round_trip_on_localhost():
+    from mock_drone import serve
+    import argparse
+
+    port = _free_port()
+    vport = _free_port()
+    args = argparse.Namespace(bind="127.0.0.1", port=port, target="single", video="synthetic", fps=5,
+                              battery_mv=8400, scenario="nominal", seed=1, log_setpoints=None)
+    th = threading.Thread(target=serve, args=(args,), daemon=True)
+    th.start()
+    time.sleep(0.3)
+    script = {"steps": [
+        {"at_ms": 0, "setpoint": FLOOR},
+        {"at_ms": 0, "expect": {"state": "DISARMED_SAFE"}, "within_ms": 2500},
+        {"at_ms": 2000, "command": "GET_PARAM", "arg0": 8, "expect_result": "OK"},
+    ]}
+    failures = run("127.0.0.1", script, port, vport, timeout_s=3)
+    assert failures == []
+
+
+def _free_port() -> int:
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    s.bind(("127.0.0.1", 0))
+    p = s.getsockname()[1]
+    s.close()
+    return p
+
+
+def test_every_bundled_script_passes_against_the_mock():
+    import json
+    from pathlib import Path
+
+    scripts = sorted((Path(__file__).resolve().parents[1] / "scripts").glob("*.json"))
+    assert scripts
+    for path in scripts:
+        runner, _ = run_loopback(json.loads(path.read_text()))
+        assert runner.failures == [], path.name
