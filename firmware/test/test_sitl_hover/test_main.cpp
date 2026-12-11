@@ -2,6 +2,7 @@
 // tg_sim rigid body at 1 kHz, the production ControlLaw (Mahony, angle loop, rate PIDs, mixer), and, where the test
 // needs it, CommandShaper and FlightStateMachine at 100 Hz.
 #include <unity.h>
+#include "tg_unity_float.h"
 #include <cmath>
 #include <cstdio>
 #include "command_shaper.h"
@@ -103,7 +104,7 @@ void test_hover_within_2_deg_rms_under_gyro_noise() {
     char msg[96];
     std::snprintf(msg, sizeof msg, "hover tilt RMS %.3f deg, height %.2f m", rms_deg, L.sim.height());
     TEST_MESSAGE(msg);
-    TEST_ASSERT_LESS_THAN(2.0f, rms_deg);
+    TEST_ASSERT_LESS_THAN_FLOAT(2.0f, rms_deg);
     TEST_ASSERT_FALSE(L.sim.state().on_ground);
 }
 
@@ -117,9 +118,9 @@ void test_roll_step_with_default_gains_reported() {
     char msg[128];
     std::snprintf(msg, sizeof msg, "ANGLE_KP 6000: 9 deg reached at %.0f ms, peak %.2f deg", r.t90_ms, r.peak_deg);
     TEST_MESSAGE(msg);
-    TEST_ASSERT_GREATER_THAN(0.0f, r.t90_ms);
-    TEST_ASSERT_LESS_OR_EQUAL(400.0f, r.t90_ms);
-    TEST_ASSERT_LESS_THAN(12.0f, r.peak_deg);
+    TEST_ASSERT_GREATER_THAN_FLOAT(0.0f, r.t90_ms);
+    TEST_ASSERT_LESS_OR_EQUAL_FLOAT(400.0f, r.t90_ms);
+    TEST_ASSERT_LESS_THAN_FLOAT(12.0f, r.peak_deg);
 }
 
 void test_roll_step_meets_250ms_at_angle_kp_8000() {
@@ -127,9 +128,9 @@ void test_roll_step_meets_250ms_at_angle_kp_8000() {
     char msg[128];
     std::snprintf(msg, sizeof msg, "ANGLE_KP 8000: 9 deg reached at %.0f ms, peak %.2f deg", r.t90_ms, r.peak_deg);
     TEST_MESSAGE(msg);
-    TEST_ASSERT_GREATER_THAN(0.0f, r.t90_ms);
-    TEST_ASSERT_LESS_OR_EQUAL(250.0f, r.t90_ms);
-    TEST_ASSERT_LESS_THAN(12.0f, r.peak_deg);
+    TEST_ASSERT_GREATER_THAN_FLOAT(0.0f, r.t90_ms);
+    TEST_ASSERT_LESS_OR_EQUAL_FLOAT(250.0f, r.t90_ms);
+    TEST_ASSERT_LESS_THAN_FLOAT(12.0f, r.peak_deg);
 }
 
 void test_failsafe_descent_from_2m_lands_between_1_5_and_2_5_m_s() {
@@ -211,8 +212,8 @@ void test_failsafe_descent_from_2m_lands_between_1_5_and_2_5_m_s() {
                   L.sim.impactSpeed());
     TEST_MESSAGE(msg);
     TEST_ASSERT_TRUE(L.sim.state().on_ground);
-    TEST_ASSERT_GREATER_OR_EQUAL(1.5f, L.sim.impactSpeed());
-    TEST_ASSERT_LESS_OR_EQUAL(2.5f, L.sim.impactSpeed());
+    TEST_ASSERT_GREATER_OR_EQUAL_FLOAT(1.5f, L.sim.impactSpeed());
+    TEST_ASSERT_LESS_OR_EQUAL_FLOAT(2.5f, L.sim.impactSpeed());
 }
 
 void test_estop_zero_output_within_one_tick() {

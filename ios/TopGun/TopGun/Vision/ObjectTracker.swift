@@ -14,6 +14,11 @@ enum TrackerState: Equatable, Sendable {
 struct TrackerStats: Equatable, Sendable { var frames = 0, visionSkipped = 0, reseeds = 0, visionErrors = 0; var meanVisionMs = 0.0 }
 
 /// Tap-to-select tracking with Vision (6.6). All state on the serial queue `tg.vision.track`.
+///
+/// Camera zoom (I-25): every frame is looked up in the zoom timeline by its capture time. When the zoom differs from
+/// the previous frame's, the tracked box is moved into the new view and the Vision request restarts from it (same
+/// kind), or the track is lost when the target is no longer in view. Observations carry the zoom, so the planner
+/// can convert the box to full-field coordinates.
 final class ObjectTracker: FrameConsumer, @unchecked Sendable {
     static let seedHeight = 0.20, reseedMs = 200, lostMs = 250, maxErrors = 3, reseedIoU = 0.5
 
@@ -22,6 +27,7 @@ final class ObjectTracker: FrameConsumer, @unchecked Sendable {
     let queue = DispatchQueue(label: "tg.vision.track", qos: .userInitiated)
     private let onObservation: @Sendable (TrackObservation) -> Void
     private let onLost: @Sendable () -> Void
+    private let zoomAt: @Sendable (UInt32) -> Double
     private struct Slot: @unchecked Sendable { var frame: DecodedFrame? }
     private let slot = OSAllocatedUnfairLock(uncheckedState: Slot())
     private let statsLock = OSAllocatedUnfairLock(initialState: TrackerStats())
@@ -38,10 +44,13 @@ final class ObjectTracker: FrameConsumer, @unchecked Sendable {
     private var lastReseedNs: UInt64 = 0
     private var errorsInARow = 0
     private var state: TrackerState = .idle
+    private var frameZoom = 1.0                 // zoom of the previous frame
 
-    init(onObservation: @escaping @Sendable (TrackObservation) -> Void, onLost: @escaping @Sendable () -> Void) {
+    init(onObservation: @escaping @Sendable (TrackObservation) -> Void, onLost: @escaping @Sendable () -> Void,
+         zoomAt: @escaping @Sendable (UInt32) -> Double = { _ in 1 }) {
         self.onObservation = onObservation
         self.onLost = onLost
+        self.zoomAt = zoomAt
         (states, statesOut) = AsyncStream.makeStream(of: TrackerState.self, bufferingPolicy: .bufferingNewest(1))
     }
 
@@ -99,6 +108,22 @@ final class ObjectTracker: FrameConsumer, @unchecked Sendable {
         guard let frame else { return }
         let start = MonotonicClock.nowNs()
         lastEligibleNs = start
+        let zoom = zoomAt(frame.captureTsMs)
+        if zoom != frameZoom {
+            if request != nil, let last = lastBox {
+                if let moved = ZoomGeometry.rescale(last, from: frameZoom, to: zoom) {
+                    restartRequest(moved)
+                    lastBox = moved
+                    lastReseedNs = start
+                    statsLock.withLock { $0.reseeds += 1 }
+                } else {
+                    frameZoom = zoom
+                    declareLost()
+                    return
+                }
+            }
+            frameZoom = zoom
+        }
         if let sel = pendingSelection {
             pendingSelection = nil
             seed(sel, frame: frame)
@@ -132,7 +157,7 @@ final class ObjectTracker: FrameConsumer, @unchecked Sendable {
         let done = MonotonicClock.nowNs()
         let age = (frame.ageAtDecodeMs ?? Double(Timing.frameAgeMax) + 1) + elapsedMs(frame.decodedAtNs, done)
         let obs = TrackObservation(box: box, confidence: confidence, kind: kind, captureTsMs: frame.captureTsMs,
-                                   frameAgeMs: age, producedAtNs: done)
+                                   frameAgeMs: age, producedAtNs: done, zoom: zoom)
         statsLock.withLock { s in
             s.frames += 1
             s.meanVisionMs += (elapsedMs(start, done) - s.meanVisionMs) * 0.05

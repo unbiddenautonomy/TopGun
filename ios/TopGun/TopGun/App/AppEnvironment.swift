@@ -10,11 +10,26 @@ import TopGunKit
 /// | Setpoints | `SetpointPump` provider | `ControlCoordinator.setpoint(nowNs:)` |
 /// | Video to tracker | `VideoPipeline` tracker slot and `onStaleFrame` | `ObjectTracker.consume` and `noteStaleFrame` |
 /// | Tracker to planner | `ObjectTracker.onObservation` and `onLost` | `AssistControlSource.observe` and `trackLost` |
+/// | Camera zoom (I-25) | `FlightSession`, from EVENT CAM_ZOOM | `CameraZoom`, read by `ObjectTracker` per frame |
 /// | Front camera | `FrontCameraSource.onFrame` | `HandPoseDetector.analyse` |
 /// | Hand pose | `HandPoseDetector.onFrame` | `GestureControlSource.process` |
 /// | Gesture actions | `GestureControlSource.onAction` | `FlightSession.handleGesture`, on the main actor |
 ///
 /// The stream consumers (session changes, telemetry) live in `FlightSession.start()`.
+/// Which zoom each video frame was captured at (I-25). Written on the main actor from EVENT CAM_ZOOM, read on the
+/// tracker queue for every frame.
+final class CameraZoom: @unchecked Sendable {
+    private let lock = OSAllocatedUnfairLock(initialState: ZoomTimeline())
+    /// Returns false for a repeat of a switch already recorded.
+    @discardableResult
+    func record(zoom: Double, fromCaptureTsMs ts: UInt32) -> Bool {
+        lock.withLock { $0.record(zoom: zoom, fromCaptureTsMs: ts) }
+    }
+    func reset() { lock.withLock { $0.reset() } }
+    func zoom(atCaptureTsMs ts: UInt32) -> Double { lock.withLock { $0.zoom(atCaptureTsMs: ts) } }
+    var current: Double { lock.withLock { $0.current } }
+}
+
 @MainActor final class AppEnvironment {
     /// The detector is built after the camera, because it runs on the camera's queue. The camera reads it through
     /// this box, which is filled before the camera can start.
@@ -47,6 +62,7 @@ import TopGunKit
     let pump: SetpointPump
     let pipeline: VideoPipeline
     let tracker: ObjectTracker
+    let cameraZoom: CameraZoom
     let assist: AssistControlSource
     let frontCamera: FrontCameraSource
     let handPose: HandPoseDetector
@@ -80,7 +96,10 @@ import TopGunKit
 
         let pipeline = VideoPipeline(link: link)
         let assist = AssistControlSource(link: link, coordinator: coordinator)
-        let tracker = ObjectTracker(onObservation: { o in assist.observe(o) }, onLost: { assist.trackLost() })
+        let cameraZoom = CameraZoom()
+        let tracker = ObjectTracker(onObservation: { o in assist.observe(o) }, onLost: { assist.trackLost() },
+                                    zoomAt: { ts in cameraZoom.zoom(atCaptureTsMs: ts) })
+        self.cameraZoom = cameraZoom
         pipeline.onStaleFrame = { tracker.noteStaleFrame() }
         self.pipeline = pipeline
         self.assist = assist

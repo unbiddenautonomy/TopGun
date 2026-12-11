@@ -221,22 +221,27 @@ void test_controller_channel_mapping() {
 }
 
 void test_video_resolution() {
-    VideoControl vc{1, 0, 0xFF, 0, 0, true, 1};
+    VideoControl vc{1, 0, 0xFF, 0, 0, true, 1, 1};
     VideoSettings s = resolveVideo(vc);
     TEST_ASSERT_EQUAL_UINT8(1, s.profile);
+    TEST_ASSERT_EQUAL_UINT8(1, s.zoom);
     TEST_ASSERT_EQUAL_UINT8(20, s.fps_cap);
     TEST_ASSERT_EQUAL_UINT8(12, s.jpeg_quality);
     vc.requested_fps_cap = 12;
     TEST_ASSERT_EQUAL_UINT8(12, resolveVideo(vc).fps_cap);
     // Degrade level 2: forced profile 0, cap 10, quality offset 8.
-    vc = VideoControl{2, 15, 0, 10, 8, true, 2};
+    vc = VideoControl{2, 15, 0, 10, 8, true, 2, 2};
     s = resolveVideo(vc);
     TEST_ASSERT_EQUAL_UINT8(0, s.profile);
+    TEST_ASSERT_EQUAL_UINT8(2, s.zoom);                  // zoom stays under degrade: same output size (I-25)
     TEST_ASSERT_EQUAL_UINT8(10, s.fps_cap);
     TEST_ASSERT_EQUAL_UINT8(20, s.jpeg_quality);
     // A forced profile above the request does not raise it.
-    vc = VideoControl{0, 0, 1, 0, 0, true, 3};
+    vc = VideoControl{0, 0, 1, 0, 0, true, 3, 0};
     TEST_ASSERT_EQUAL_UINT8(0, resolveVideo(vc).profile);
+    TEST_ASSERT_EQUAL_UINT8(1, resolveVideo(vc).zoom);   // 0 reads as 1
+    vc.zoom = 7;
+    TEST_ASSERT_EQUAL_UINT8(1, resolveVideo(vc).zoom);   // anything but 2 is 1
     TEST_ASSERT_EQUAL_UINT32(50, frameIntervalMs(20));
     TEST_ASSERT_EQUAL_UINT32(0, frameIntervalMs(0));
 }

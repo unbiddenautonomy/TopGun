@@ -29,6 +29,20 @@ void test_defaults_per_target() {
     TEST_ASSERT_EQUAL_INT32(6000, single.value(ParamId::ANGLE_KP));
     TEST_ASSERT_EQUAL_INT32(3000, single.value(ParamId::FS_DESCEND_HOLD_MS));
     TEST_ASSERT_EQUAL_INT32(20000, single.value(ParamId::CAM_XCLK_KHZ));
+    TEST_ASSERT_EQUAL_INT32(1, split.value(ParamId::CAM_ZOOM));
+    TEST_ASSERT_EQUAL_INT32(1, single.value(ParamId::CAM_ZOOM));
+}
+
+void test_cam_zoom_is_live_and_one_or_two() {
+    FakeParamBackend b;
+    ParamStore p(b, TargetType::SPLIT_FC);
+    int32_t cur = 0;
+    TEST_ASSERT_EQUAL(CommandResult::OK, p.set(41, 2, FlightState::ASSISTED_TRACKING, cur));   // LIVE: in flight
+    TEST_ASSERT_EQUAL_INT32(2, cur);
+    TEST_ASSERT_EQUAL(CommandResult::ERR_ARG, p.set(41, 3, FlightState::MANUAL_FLIGHT, cur));
+    TEST_ASSERT_EQUAL(CommandResult::ERR_ARG, p.set(41, 0, FlightState::MANUAL_FLIGHT, cur));
+    TEST_ASSERT_EQUAL_INT32(2, p.value(ParamId::CAM_ZOOM));
+    TEST_ASSERT_EQUAL(CommandResult::ERR_ARG, p.set(42, 1, FlightState::DISARMED_SAFE, cur));  // past the table
 }
 
 void test_range_and_allowed_values() {
@@ -43,9 +57,9 @@ void test_range_and_allowed_values() {
     TEST_ASSERT_EQUAL(CommandResult::ERR_ARG, p.set(17, 15000, FlightState::DISARMED_SAFE, cur));
     TEST_ASSERT_EQUAL(CommandResult::OK, p.set(17, 16000, FlightState::DISARMED_SAFE, cur));
     TEST_ASSERT_EQUAL(CommandResult::ERR_ARG, p.set(0, 1, FlightState::DISARMED_SAFE, cur));
-    TEST_ASSERT_EQUAL(CommandResult::ERR_ARG, p.set(41, 1, FlightState::DISARMED_SAFE, cur));
+    TEST_ASSERT_EQUAL(CommandResult::ERR_ARG, p.set(42, 1, FlightState::DISARMED_SAFE, cur));
     int32_t v = 0;
-    TEST_ASSERT_EQUAL(CommandResult::ERR_ARG, p.get(41, v));
+    TEST_ASSERT_EQUAL(CommandResult::ERR_ARG, p.get(42, v));
     TEST_ASSERT_EQUAL(CommandResult::OK, p.get(17, v));
     TEST_ASSERT_EQUAL_INT32(16000, v);
 }
@@ -122,6 +136,7 @@ int main(int, char**) {
     UNITY_BEGIN();
     RUN_TEST(test_table_shape);
     RUN_TEST(test_defaults_per_target);
+    RUN_TEST(test_cam_zoom_is_live_and_one_or_two);
     RUN_TEST(test_range_and_allowed_values);
     RUN_TEST(test_live_against_non_live_by_state);
     RUN_TEST(test_other_target_ids);

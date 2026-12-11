@@ -107,6 +107,7 @@ actor FlightLog {
         case .bootInfo: return "BOOT_INFO"
         case .ctrlOverrun: return "CTRL_OVERRUN"
         case .thrCeiling: return "THR_CEILING"
+        case .camZoom: return "CAM_ZOOM"
         }
     }
 }

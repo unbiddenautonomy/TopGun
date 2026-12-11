@@ -3,7 +3,10 @@ import TopGunKit
 import UIKit
 
 /// The top strip (6.8): flight state, compensated battery, throttle ceiling when active, flight time, RSSI, round-trip
-/// time, link indicator, frame rate and frame age, altitude when the drone has BARO, recording, microSD, phone battery.
+/// time, link indicator, frame rate and frame age, altitude when the drone reports it, recording, microSD, phone battery.
+/// The drone sends altitude only once barometer frames arrive (I-7), which can be after HELLO_ACK told the app its
+/// capabilities, so the strip goes by the telemetry field and not by the BARO bit. Height turns orange from 25 m and
+/// red at the 30 m ceiling.
 struct TelemetryStripView: View {
     @EnvironmentObject private var session: FlightSession
     @EnvironmentObject private var sdCard: SDCardRemote
@@ -18,8 +21,8 @@ struct TelemetryStripView: View {
                         item(String(format: "Ceiling %.0f %%", t.throttleCeiling * 100), color: .orange)
                     }
                     if let rssi = t.rssiDbm { item("\(rssi) dBm", system: "wifi") }
-                    if session.session?.capabilities.contains(.baro) == true, let alt = t.altitudeM {
-                        item(String(format: "%.1f m", alt), system: "arrow.up.and.down")
+                    if let alt = t.altitudeM {
+                        item(String(format: "%.1f m", alt), system: "arrow.up.and.down", color: heightColor)
                     }
                 }
                 if let start = session.flightStartedAtNs {
@@ -61,6 +64,14 @@ struct TelemetryStripView: View {
         case .armedIdle?: return .yellow
         case .failsafeHoldOrDescend?, .emergencyDisarmed?: return .red
         default: return .white
+        }
+    }
+
+    private var heightColor: Color {
+        switch session.heightBand {
+        case .above?: return .red
+        case .near?: return .orange
+        case .normal?, nil: return .white
         }
     }
 

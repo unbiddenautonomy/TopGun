@@ -1,4 +1,5 @@
 #include <unity.h>
+#include "tg_unity_float.h"
 #include <initializer_list>
 #include <cmath>
 #include "attitude_controller.h"
@@ -107,7 +108,7 @@ void test_angle_loop_signs_and_clamp() {
     in.roll_sp_rad = 0.0f;
     in.pitch_sp_rad = -10.0f * kDeg;
     w = c.rateSetpoint(in);
-    TEST_ASSERT_LESS_THAN(0.0f, w.y);
+    TEST_ASSERT_LESS_THAN_FLOAT(0.0f, w.y);
     in.pitch_sp_rad = 0.0f;
     in.yaw_rate_sp_rad_s = 1.0f;
     w = c.rateSetpoint(in);

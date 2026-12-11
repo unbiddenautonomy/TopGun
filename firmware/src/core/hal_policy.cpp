@@ -90,6 +90,7 @@ VideoSettings resolveVideo(const VideoControl& vc) {
     s.fps_cap = vc.forced_fps_cap != 0 ? vc.forced_fps_cap : (vc.requested_fps_cap != 0 ? vc.requested_fps_cap : p.fps_cap);
     const int q = static_cast<int>(p.jpeg_quality) + vc.quality_offset;
     s.jpeg_quality = static_cast<uint8_t>(q > 63 ? 63 : q);
+    s.zoom = vc.zoom == 2 ? 2 : 1;
     return s;
 }
 

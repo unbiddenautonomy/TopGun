@@ -190,6 +190,7 @@ struct BannerView: View {
         case .targetLost: return "Target lost. Assist ended."
         case .linkPoor: return "Link poor. Stay close to the drone."
         case .batteryWarn: return "Battery getting low."
+        case .heightCeiling: return "Above the 30 m height limit. Come down."
         case .thermal(let t): return t == .critical ? "Phone too hot. Land now." : "Phone is hot. Video analysis slowed."
         case .controllerLost: return "Controller disconnected."
         case .recordingStopped(let s): return s
@@ -203,8 +204,8 @@ struct BannerView: View {
     static func color(_ b: Banner) -> Color {
         switch b {
         case .emergency, .linkLost, .batteryLand, .droneFault: return .red
-        case .failsafe, .telemetryLost, .targetLost, .linkPoor, .batteryWarn, .thermal, .controllerLost,
-             .recordingStopped, .rcOverride: return .orange
+        case .failsafe, .telemetryLost, .targetLost, .linkPoor, .batteryWarn, .heightCeiling, .thermal,
+             .controllerLost, .recordingStopped, .rcOverride: return .orange
         case .droneRestarted, .info: return .gray
         }
     }

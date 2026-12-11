@@ -15,6 +15,10 @@ struct FakeServices final : IServiceCommands {
         last_start = start; v = start ? 3 : 2; return sd_result;
     }
     CommandResult requestSaveParams() override { ++saves; return save_result; }
+    bool zoom_supported = true;
+    bool paramSupported(uint8_t id, int32_t value) const override {
+        return !(id == static_cast<uint8_t>(ParamId::CAM_ZOOM) && value == 2 && !zoom_supported);
+    }
 };
 
 static RxCommand cmd(CommandId id, int32_t a0 = 0, int32_t a1 = 0, uint16_t seq = 1) {
@@ -87,6 +91,23 @@ void test_set_and_get_param_paths() {
     TEST_ASSERT_EQUAL(CommandResult::ERR_STATE, r.handle(cmd(CommandId::GET_PARAM, 1), FlightState::BOOT, 0).ack.result);
 }
 
+void test_cam_zoom_needs_a_camera_window() {
+    ParamStore p(backend, TargetType::SPLIT_FC);
+    FakeServices s;
+    CommandRouter r(p, s, TargetType::SPLIT_FC);
+    RouterResult res = r.handle(cmd(CommandId::SET_PARAM, 41, 2), FlightState::ASSISTED_TRACKING, 5);
+    TEST_ASSERT_EQUAL(CommandResult::OK, res.ack.result);
+    TEST_ASSERT_EQUAL_INT32(2, res.ack.value);
+    TEST_ASSERT_TRUE(res.has_event);
+    s.zoom_supported = false;
+    TEST_ASSERT_EQUAL(CommandResult::OK, r.handle(cmd(CommandId::SET_PARAM, 41, 1), FlightState::MANUAL_FLIGHT, 6).ack.result);
+    res = r.handle(cmd(CommandId::SET_PARAM, 41, 2), FlightState::MANUAL_FLIGHT, 7);
+    TEST_ASSERT_EQUAL(CommandResult::ERR_UNSUPPORTED, res.ack.result);
+    TEST_ASSERT_EQUAL_INT32(1, res.ack.value);           // the current value
+    TEST_ASSERT_FALSE(res.has_event);
+    TEST_ASSERT_EQUAL_INT32(1, p.value(ParamId::CAM_ZOOM));
+}
+
 void test_save_params_paths() {
     ParamStore p(backend, TargetType::SPLIT_FC);
     FakeServices s;
@@ -142,6 +163,7 @@ int main(int, char**) {
     RUN_TEST(test_set_video_profile_paths);
     RUN_TEST(test_sd_record_paths);
     RUN_TEST(test_set_and_get_param_paths);
+    RUN_TEST(test_cam_zoom_needs_a_camera_window);
     RUN_TEST(test_save_params_paths);
     RUN_TEST(test_non_service_id_unsupported);
     RUN_TEST(test_deduper_replay_pending_and_reset);

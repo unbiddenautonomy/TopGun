@@ -50,10 +50,14 @@ public struct TrackObservation: Equatable, Sendable {
     public var captureTsMs: UInt32             // drone clock
     public var frameAgeMs: Double              // age of the frame when Vision finished
     public var producedAtNs: UInt64
+    public var zoom: Double                    // camera zoom the frame was captured at (I-25). `box` is in its view.
 
     public init(box: NormalizedRect, confidence: Double, kind: TargetKind, captureTsMs: UInt32, frameAgeMs: Double,
-                producedAtNs: UInt64) {
+                producedAtNs: UInt64, zoom: Double = 1) {
         self.box = box; self.confidence = confidence; self.kind = kind; self.captureTsMs = captureTsMs
-        self.frameAgeMs = frameAgeMs; self.producedAtNs = producedAtNs
+        self.frameAgeMs = frameAgeMs; self.producedAtNs = producedAtNs; self.zoom = zoom
     }
+
+    /// The box in full-field (1x) coordinates, which the planner works in.
+    public var fullFieldBox: NormalizedRect { box.fullField(zoom: zoom) }
 }

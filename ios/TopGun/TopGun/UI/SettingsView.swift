@@ -150,6 +150,7 @@ struct ParamDef: Identifiable, Sendable {
     /// Rows whose default awaits a hardware gate (docs/hardware_gated_values.md).
     static let gated: Set<UInt16> = [8, 13, 17, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 36, 38]
     var isGated: Bool { Self.gated.contains(id) }
+    static let camZoomID: UInt16 = 41      // I-25, 1 or 2
 
     static let all: [ParamDef] = [
         ParamDef(id: 1, name: "TILT_MAX_MANUAL", min: 500, max: 3500, live: true, rebootNeeded: false, onlyOn: nil),
@@ -192,6 +193,7 @@ struct ParamDef: Identifiable, Sendable {
         ParamDef(id: 38, name: "FC_ATT_SIGNS", min: 0, max: 7, live: false, rebootNeeded: false, onlyOn: .splitFC),
         ParamDef(id: 39, name: "LEVEL_TRIM_ROLL", min: -500, max: 500, live: false, rebootNeeded: false, onlyOn: .singleESP32),
         ParamDef(id: 40, name: "LEVEL_TRIM_PITCH", min: -500, max: 500, live: false, rebootNeeded: false, onlyOn: .singleESP32),
+        ParamDef(id: 41, name: "CAM_ZOOM", min: 1, max: 2, live: true, rebootNeeded: false, onlyOn: nil),
     ]
 }
 

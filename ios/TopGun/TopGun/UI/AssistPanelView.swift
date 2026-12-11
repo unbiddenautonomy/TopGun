@@ -2,7 +2,8 @@ import SwiftUI
 import TopGunKit
 
 /// Engage button with its blockers as text. When engaged: submode, Frame Person, Zoom closer and wider, Relocate left
-/// and right with an angle picker, Orbit left and right, Stop move, Disengage (6.6, 6.8).
+/// and right with an angle picker, Orbit left and right, Stop move, Disengage (6.6, 6.8). The camera's 1x and 2x
+/// toggle (I-25) shows whenever the drone reports a camera with a 2x window, engaged or not.
 struct AssistPanelView: View {
     static let relocateAngles: [Double] = [15, 30, 45, 90, 180]
 
@@ -20,6 +21,17 @@ struct AssistPanelView: View {
                 if hasTarget {
                     Button { session.clearTarget() } label: { Label("Clear", systemImage: "xmark") }
                         .buttonStyle(.bordered).tint(.white)
+                }
+                if session.zoomAvailable {
+                    let zoomed = session.cameraZoom == 2
+                    Button {
+                        Task { await session.setCameraZoom(zoomed ? 1 : 2) }
+                    } label: {
+                        Label(zoomed ? "2x" : "1x", systemImage: "camera.viewfinder")
+                    }
+                    .buttonStyle(.bordered).tint(zoomed ? .cyan : .white)
+                    .disabled(session.pendingCommands.contains(.setParam))
+                    .accessibilityLabel(zoomed ? "Camera zoom 2x. Tap for 1x." : "Camera zoom 1x. Tap for 2x.")
                 }
             }
             switch session.assistPhase {

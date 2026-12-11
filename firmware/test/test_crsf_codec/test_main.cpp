@@ -1,5 +1,6 @@
 #include <unity.h>
 #include <cstring>
+#include "crc8_dvb_s2.h"
 #include "crsf_codec.h"
 #include "tg_testkit.h"
 
@@ -105,6 +106,17 @@ void test_telemetry_vectors() {
     const uint8_t metres[2] = {0x80, 0x05};
     TEST_ASSERT_EQUAL(Status::OK, CrsfCodec::decodeBaroAltitude(metres, 2, alt));
     TEST_ASSERT_EQUAL_INT32(500, alt);
+    // Betaflight 2025.12 and newer append a vertical-speed byte (I-7): 3-byte payload, the byte is ignored.
+    // -1.5 m below the power-on point (9985 dm), sinking at 1 m/s (packed -27).
+    const uint8_t bf2025[6] = {0xC8, 0x05, 0x09, 0x27, 0x01, 0xE5};
+    uint8_t framed[7];
+    std::memcpy(framed, bf2025, 6);
+    framed[6] = crc8DvbS2(framed + 2, 4);
+    TEST_ASSERT_EQUAL_INT(1, feedAll(c, framed, 7, f, 4));
+    TEST_ASSERT_EQUAL_UINT8(3, f[0].len);
+    TEST_ASSERT_EQUAL(Status::OK, CrsfCodec::decodeBaroAltitude(f[0].payload, f[0].len, alt));
+    TEST_ASSERT_EQUAL_INT32(-150, alt);
+    TEST_ASSERT_EQUAL(Status::ERR_SHORT, CrsfCodec::decodeBaroAltitude(f[0].payload, 1, alt));
 }
 
 void test_mode_codes_and_format_errors() {

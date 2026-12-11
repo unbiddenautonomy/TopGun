@@ -12,9 +12,17 @@ jobs:
         with: { python-version: "3.12" }
       - uses: actions/cache@v4
         with: { path: ~/.platformio, key: "pio-${{ hashFiles('firmware/platformio.ini') }}" }
-      - run: pip install platformio -r tools/requirements.txt
-      - run: cp firmware/secrets.example.ini firmware/secrets.ini
-      - run: cd firmware && pio test -e native
-      - run: cd firmware && pio run -e split_fc -e split_fc_sd -e single_esp32
-      - run: swift test --package-path ios/TopGunKit
-      - run: pytest tools/tests
+      - id: deps
+        run: |
+          pip install platformio -r tools/requirements.txt
+          cp firmware/secrets.example.ini firmware/secrets.ini
+      # Each check below runs even when an earlier one failed, so one run reports every failure (CI minutes are
+      # limited); the job still fails if any of them does.
+      - if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        run: cd firmware && pio test -e native
+      - if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        run: cd firmware && pio run -e split_fc -e split_fc_sd -e single_esp32
+      - if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        run: swift test --package-path ios/TopGunKit
+      - if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        run: pytest tools/tests

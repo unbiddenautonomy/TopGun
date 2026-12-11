@@ -12,9 +12,9 @@ enum class ParamId : uint8_t {
     VBAT_ADC_OFFSET_MV = 22, RATE_ROLL_KP = 23, RATE_ROLL_KI = 24, RATE_ROLL_KD = 25, RATE_PITCH_KP = 26,
     RATE_PITCH_KI = 27, RATE_PITCH_KD = 28, RATE_YAW_KP = 29, RATE_YAW_KI = 30, RATE_YAW_KD = 31, ANGLE_KP = 32,
     GYRO_LPF_HZ = 33, DTERM_LPF_HZ = 34, BENCH_STA_MODE = 35, IMU_ALIGN = 36, FS_DESCEND_HOLD_MS = 37,
-    FC_ATT_SIGNS = 38, LEVEL_TRIM_ROLL = 39, LEVEL_TRIM_PITCH = 40
+    FC_ATT_SIGNS = 38, LEVEL_TRIM_ROLL = 39, LEVEL_TRIM_PITCH = 40, CAM_ZOOM = 41
 };
-constexpr uint8_t kParamCount = 40;
+constexpr uint8_t kParamCount = 41;
 
 namespace param_flag {
 constexpr uint8_t LIVE = 1u << 0, BOOT = 1u << 1, SPLIT_ONLY = 1u << 2, SINGLE_ONLY = 1u << 3;

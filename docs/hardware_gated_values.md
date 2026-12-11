@@ -31,12 +31,15 @@ measured replacement.
 | --- | --- | --- |
 | `hal/single_esp32/icm42688.cpp` | Every ICM-42688-P register address and value: bank select 0x76, `PWR_MGMT0` 0x4E, `GYRO_CONFIG0` 0x4F, `ACCEL_CONFIG0` 0x50, the anti-alias settings in banks 1 and 2, `WHO_AM_I` 0x47 | Gate 2: the read-back at step 10 of bring-up and the Gate 2 checks confirm each one against the datasheet revision on the actual part |
 | `hal/single_esp32/vbat_adc.cpp` | Divider 100 kΩ over 33 kΩ, so the pack is 133/33 times the pin voltage | Gate 2 test 6 measures the real divider; parameters 21 and 22 absorb the error |
+| `core/camera_zoom.cpp` (I-25) | The 2x sensor windows for OV2640, OV3660, and OV5640: mode, offsets, totals, binning, and scaling per profile, derived from esp32-camera 2.2.0's own window tables and `set_framesize()` rules (section 5.2) | Gate 3, per sensor fitted: a test chart at 1x and 2x shows a centred crop of half the width and height, the image is clean after the switch, and the 2x frame rate per profile is recorded |
 
 ### App constants
 
 | Where | Value | Gate |
 | --- | --- | --- |
 | `TopGunKit/Assist/AssistPlanner.swift`, `PlannerConfig.hfovDeg`, `vfovDeg` | 62° and 48° | Gate 3 measures the drone camera's field of view at 640 x 480 |
+| `PlannerConfig.fov(zoom:)` (I-25) | About 33.4° x 25.1° at 2x, computed from the two placeholders above | Follows from the Gate 3 field of view; Gate 3 also checks the 2x field against it |
+| `TopGunKit/Policy/HeightCeiling.swift` (I-7) | Orange from 25 m, red and a banner at 30 m, 1 m hysteresis | Not a gate value: the 30 m ceiling is the self-imposed limit of 0.4. Gate 6 test 16 checks the barometer height against a known height |
 | `TopGun/Vision/ObjectTracker.swift` and `PlannerConfig.lostConfidence` | Tracker confidence 0.3 (lost) and 0.5 (green) | Gate -1 vision check 3: `ObjectTrackerClipTests` replays recorded clips and must show these separate held and lost targets before any flight |
 | `TopGun/Vision/ObjectTracker.swift` | Seed box height 0.20, re-seed every 200 ms, lost after 250 ms | Gate -1 vision checks 1 and 2, same clips |
 | `TopGunKit/Gesture/GestureClassifier.swift`, `ClassifierConfig` | Every ratio threshold | Gate -1 vision checks 4 and 5 with the hand clips (`HandPoseClipTests`) |
@@ -102,13 +105,72 @@ Places where the contracts left a choice. Each is the most likely reading; none 
 
 ## 4. What was and was not run before this commit
 
+Local runs are on the build machine; CI is one manual run of `.github/workflows/ci.yml` on `ubuntu-latest`.
+
 | Suite | Status |
 | --- | --- |
-| Firmware host tests (`core/`, 20 suites), normal and with sanitizers | Pass |
-| ESP-IDF 5.5 builds: split, split with microSD, single, split with every option, single with the physical-controller hook | Pass |
-| `pio test -e native` and `pio run` | Not run: PlatformIO's registry was unreachable from the build machine. The same sources were built with ESP-IDF directly. |
-| `pytest tools/tests` | Pass |
-| `swift test --package-path ios/TopGunKit` | Not run: no Swift toolchain was available. Every Swift file passed a syntax parse only. |
-| `xcodebuild test` (app target) | Not run: needs a Mac. |
+| Firmware host tests (`core/`, 21 suites), normal and with sanitizers | Pass, local (CMake runner with the Unity shim) |
+| `pio test -e native` (real Unity 2.6.1) | Pass on CI: 185 test cases |
+| ESP-IDF 5.5 builds: split, split with microSD, single, split with every option, single with the physical-controller hook | Pass, local |
+| `pio run -e split_fc -e split_fc_sd -e single_esp32` | Pass on CI. Flash 29.7 %, 32.6 % and 31.1 % of 3 MB; RAM about 20 % |
+| `pytest tools/tests` | Pass: 78 local; 77 on CI plus 1 skipped (the runner has no `ffprobe`) |
+| `swift test --package-path ios/TopGunKit` | Pass on CI (Linux): 144 tests |
+| `xcodebuild test` (app target) | Not run: needs a Mac. Every app Swift file passed a syntax parse only. |
 
-Run `tools/prepush.sh` on a Mac with the test iPhone attached (`TG_DEVICE=...`) to close the last three rows.
+The first CI run found 6 failing cases that the local runner had passed: Unity's `TEST_ASSERT_GREATER_THAN` family
+casts its arguments to an integer, so a float threshold such as 0.4f became 0. Float comparisons now use the
+`_FLOAT` forms, and the shim refuses a floating-point value in an integer assertion at compile time.
+
+Run `tools/prepush.sh` on a Mac with the test iPhone attached (`TG_DEVICE=...`) to close the last row.
+
+## 5. Options I-7 and I-25
+
+### 5.1 I-7 barometer height
+
+- **Finding: Betaflight 4.5 never sends the CRSF barometric altitude frame (0x09).** Its `telemetry/crsf.c` has no
+  0x09 frame at all. Betaflight 2025.12 and 2026.6 send it (altitude, then a vertical-speed byte, 3 bytes) in the
+  10 Hz telemetry schedule on any build with a barometer, as long as `telemetry_disabled_altitude` is OFF, which is
+  the default. So I-7 needs Betaflight 2025.12 or newer, although D5 allows 4.5. `docs/betaflight_cli.txt` sets
+  the flag explicitly and says how to check.
+- The firmware already met the I-7 contracts (decode, `alt_cm` zeroed at arming, `BARO` capability, the vario gate
+  of the hover estimator). This change adds a test for the 3-byte frame and a second `stats` console line with the
+  feedback counters (`att`, `vbat`, `alt`, `alt_cm`), which is how Gate 1 test 6 sees whether baro frames arrive.
+- The HUD shows height whenever telemetry carries it, not only when the HELLO_ACK capabilities had `BARO`: the
+  first baro frame can arrive after the session started. Height turns orange from 25 m and red at 30 m, and a
+  "height limit" banner shows above 30 m (after the battery warning in priority).
+- `crsf_fc_sim.py --baro [--baro-offset-m X]` sends the frames with a throttle-driven height model.
+  `mock_drone.py` reports height and `BARO` on the split target only, and `--no-baro` models a 4.5 flight
+  controller.
+
+### 5.2 I-25 digital zoom
+
+- **How the windows were derived.** Each 2x window is a centred crop of half the width and half the height of the
+  profile's normal field, at the same output size. The normal field is what esp32-camera 2.2.0's `set_framesize()`
+  sets; `cameraNormalWindow()` mirrors it and the host tests check every zoom window against it (half the area,
+  same centre, no upscaling).
+  - OV2640: the next finer DSP mode with the same window size in that mode's pixels (QVGA: SVGA mode,
+    400 x 296 at 200, 148; VGA and SVGA: UXGA mode, 800 x 600 at 400, 300). The UXGA mode reads the whole array,
+    so VGA and SVGA at 2x are expected to run at about half the frame rate.
+  - OV3660 and OV5640: the same array window, with larger ISP offsets. The window stays binned only while the
+    binned crop still has at least the output's pixels; otherwise it reads full resolution with the non-binned
+    totals, which also lowers the frame rate (OV3660 VGA and SVGA, OV5640 SVGA).
+  - Unknown sensors, and a camera that failed, answer SET_PARAM `CAM_ZOOM` 2 with `ERR_UNSUPPORTED`.
+- **Protocol addition.** Parameter 41 `CAM_ZOOM` (1 or 2, live) and event 0x0010 `CAM_ZOOM`: arg0 the zoom in
+  effect, arg1 the capture time of its first frame, arg2 0 OK, 1 unsupported, 2 sensor error. The blueprint says
+  a new enum value needs a new protocol version; this stays in protocol 1 because an app without the code drops
+  the event as a codec error and has no control that could ask for zoom. A new protocol version would be the
+  stricter reading.
+- **Why an event with a capture time.** Video frames have no spare byte, and the tracker must know the zoom of
+  every frame to move its box. The event goes out with the first frame captured at the new zoom, then every 2 s
+  for 10 s, and for every new session (three times in 4 s), because UDP can lose it. The app keeps a timeline of
+  switches and looks up each frame by its capture time.
+- **Planner.** Observations carry their zoom; the planner converts the box to full-field coordinates, which for a
+  pinhole camera is exactly the same as using the zoomed field of view, so the gains and `hStar` keep their
+  meaning and zoom tightens the framing without flying closer. The too-close edge rule uses the zoomed view,
+  where a box gets cut off.
+- **Tracker.** On a switch the tracked box is moved into the new view and the Vision request restarts from it with
+  the same kind. Going to 2x loses the track when less than a quarter of the box stays in view.
+- **Residual risks.** If every report of a switch back to 1x were lost, the app would take 1x frames as 2x and see
+  the target smaller than it is, so assist would close in by up to a factor of two until the next report. The
+  too-close height rule would then act too late; the edge rule, which works in the view, still applies. Gate 3
+  should include a zoom switch under link loss.

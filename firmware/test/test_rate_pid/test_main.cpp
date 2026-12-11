@@ -1,4 +1,5 @@
 #include <unity.h>
+#include "tg_unity_float.h"
 #include "rate_pid.h"
 
 using namespace tg;
@@ -30,7 +31,7 @@ void test_i_freeze_when_not_allowed_or_saturated_same_sign() {
     p.step(1.0f, 0.0f, 0.001f, true, true);     // saturated and e * I > 0: frozen
     TEST_ASSERT_FLOAT_WITHIN(1e-9f, i1, p.integrator());
     p.step(-1.0f, 0.0f, 0.001f, true, true);    // opposite sign may unwind
-    TEST_ASSERT_LESS_THAN(i1, p.integrator());
+    TEST_ASSERT_LESS_THAN_FLOAT(i1, p.integrator());
 }
 
 void test_d_term_on_measurement_no_kick() {
@@ -52,7 +53,7 @@ void test_output_clamp_and_reset() {
     TEST_ASSERT_FLOAT_WITHIN(1e-6f, 0.25f, p.step(10.0f, 0.0f, 0.001f, true, false));
     TEST_ASSERT_FLOAT_WITHIN(1e-6f, -0.25f, p.step(-10.0f, 0.0f, 0.001f, true, false));
     p.step(10.0f, 0.0f, 0.001f, true, false);
-    TEST_ASSERT_GREATER_THAN(0.0f, p.integrator());
+    TEST_ASSERT_GREATER_THAN_FLOAT(0.0f, p.integrator());
     p.reset();
     TEST_ASSERT_FLOAT_WITHIN(1e-9f, 0.0f, p.integrator());
     // After a reset the derivative history restarts: no D spike on the first sample.

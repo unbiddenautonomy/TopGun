@@ -1,4 +1,5 @@
 #include <unity.h>
+#include "tg_unity_float.h"
 #include <cmath>
 #include "flight_state_machine.h"
 #include "tg_testkit.h"
@@ -932,7 +933,7 @@ void test_usable_track_and_pilot_lateral_outputs() {
     w.cmd(CommandId::LAND);
     w.tick();
     TEST_ASSERT_TRUE(w.out.fs_pilot_lateral);
-    TEST_ASSERT_LESS_THAN(1.0f, w.out.fs_descend_k);
+    TEST_ASSERT_LESS_THAN_FLOAT(1.0f, w.out.fs_descend_k);
     w.in.sp = plannerSp();
     w.tick();
     TEST_ASSERT_FALSE(w.out.fs_pilot_lateral);

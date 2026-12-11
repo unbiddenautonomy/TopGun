@@ -1,6 +1,8 @@
 import Foundation
 
-/// Defaults are the numbers of 4.7. HFOV and VFOV are placeholders until Gate 3 measures them.
+/// Defaults are the numbers of 4.7. HFOV and VFOV are placeholders until Gate 3 measures them. They are the 1x field:
+/// observations at 2x zoom are converted to full-field coordinates first (I-25), which is the same as using the
+/// zoomed pair of `fov(zoom:)` on view coordinates.
 public struct PlannerConfig: Equatable, Sendable {
     public var hfovDeg = 62.0, vfovDeg = 48.0
     public var yawKp = 1.5, yawKi = 0.8, yawIntegralClamp = 20.0, yawDeadbandDeg = 1.5, yawClampDps = 40.0, yawSlewDps2 = 120.0
@@ -19,6 +21,11 @@ public struct PlannerConfig: Equatable, Sendable {
     public init() {}
 
     public static let relocateAngles: [Double] = [15, 30, 45, 90, 180]
+
+    /// The field of view at a camera zoom (I-25): about 33.4 x 25.1 degrees at 2x with the placeholder 62 x 48.
+    public func fov(zoom: Double) -> (hDeg: Double, vDeg: Double) {
+        (ZoomGeometry.fov(hfovDeg, zoom: zoom), ZoomGeometry.fov(vfovDeg, zoom: zoom))
+    }
 }
 
 public enum AssistRequest: Equatable, Sendable {
@@ -156,8 +163,8 @@ public struct AssistPlanner: Sendable {
         engaged = true
         mode = .follow
         kind = first.kind
-        h0 = max(0.001, first.box.height)
-        hStar = clampHStar(first.box.height)
+        h0 = max(0.001, first.fullFieldBox.height)
+        hStar = clampHStar(first.fullFieldBox.height)
         hStarTarget = hStar
         cyStar = config.cyStarDefault
         cyStarTarget = cyStar
@@ -255,6 +262,7 @@ public struct AssistPlanner: Sendable {
         // 2. Validity.
         let valid = engaged && o.confidence >= c.lostConfidence && o.frameAgeMs <= c.maxFrameAgeMs
             && o.box.height > 0 && o.box.width > 0 && o.confidence.isFinite && o.frameAgeMs.isFinite
+            && o.zoom.isFinite && o.zoom >= 1 && o.zoom <= 4
         guard valid else {
             // The intent is all zero, so the slew limiters restart from zero when the track returns.
             yawSlew.reset(to: 0); thrSlew.reset(to: 0); pitchSlew.reset(to: 0); rollSlew.reset(to: 0)
@@ -268,8 +276,9 @@ public struct AssistPlanner: Sendable {
                                  debug: debug)
         }
 
-        // 3. Errors.
-        let ex = o.box.cx - 0.5
+        // 3. Errors, in full-field coordinates (I-25).
+        let full = o.fullFieldBox
+        let ex = full.cx - 0.5
         let halfH = c.hfovDeg * Double.pi / 360
         let beta = atan(2 * ex * tan(halfH)) * 180 / Double.pi
         let thetaDeg: Double
@@ -278,9 +287,9 @@ public struct AssistPlanner: Sendable {
         } else {
             thetaDeg = pitchLag.value
         }
-        let cyc = o.box.cy - thetaDeg / c.vfovDeg          // theta / VFOV, both in the same unit
+        let cyc = full.cy - thetaDeg / c.vfovDeg           // theta / VFOV, both in the same unit
         let ey = cyc - cyStar
-        let es = log(hStar / o.box.height)
+        let es = log(hStar / full.height)
 
         // 4. Filters.
         let fBeta = lpBeta.step(beta, dt: dt)
@@ -313,10 +322,10 @@ public struct AssistPlanner: Sendable {
         var pitch = (-(k * c.pitchKp * deadband(fEs, c.pitchDeadband) + k * c.pitchKd * dEs))
             .clamped(to: -c.pitchClampDeg...c.pitchClampDeg)
 
-        // 8. Too-close guard.
-        if o.box.height >= c.tooCloseH || o.box.edgeMargin < c.tooCloseEdge {
+        // 8. Too-close guard. Height in the full field; the edge margin in the view, where a box is cut off (I-25).
+        if full.height >= c.tooCloseH || o.box.edgeMargin < c.tooCloseEdge {
             tooClose = true
-        } else if tooClose && o.box.height < c.tooCloseReleaseH {
+        } else if tooClose && full.height < c.tooCloseReleaseH {
             tooClose = false
         }
         if tooClose { pitch = c.tooClosePitchDeg }

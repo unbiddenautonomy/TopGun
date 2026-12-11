@@ -14,8 +14,8 @@ struct CommandFailure: Equatable, Sendable {
 /// In priority order. The HUD shows the first that applies.
 enum Banner: Equatable, Sendable {
     case emergency(Reason), linkLost, failsafe(descending: Bool, canResume: Bool), batteryLand, telemetryLost,
-         droneRestarted, rcOverride, targetLost, linkPoor, batteryWarn, thermal(ThermalLevel), controllerLost,
-         recordingStopped(String), droneFault(FaultFlags), info(String)
+         droneRestarted, rcOverride, targetLost, linkPoor, batteryWarn, heightCeiling, thermal(ThermalLevel),
+         controllerLost, recordingStopped(String), droneFault(FaultFlags), info(String)
 }
 
 /// The one observable store the views read (6.8). It consumes every stream, runs the 10 Hz policy tick, and owns
@@ -31,6 +31,10 @@ enum Banner: Equatable, Sendable {
     @Published private(set) var flightState: FlightState?
     @Published private(set) var prearm: PrearmFlags = []
     @Published private(set) var faults: FaultFlags = []
+    @Published private(set) var heightBand: HeightBand?        // nil without barometer frames (I-7)
+    // Camera zoom (I-25), from EVENT CAM_ZOOM. Unavailable until the drone reports a camera with a 2x window.
+    @Published private(set) var cameraZoom = 1.0
+    @Published private(set) var zoomAvailable = false
     @Published private(set) var events: [LoggedEvent] = []
     // Video, tracking, assist
     @Published private(set) var videoStats = VideoStats()
@@ -73,6 +77,7 @@ enum Banner: Equatable, Sendable {
     private var estopTask: Task<Void, Never>?
     private var lastBootID: UInt32?
     private var droneRestartedUntilNs: UInt64?
+    private var heightMonitor = HeightCeilingMonitor()
     private var noticeUntilNs: UInt64 = 0
     private var notice: String?
     private var recorderStopped: (text: String, untilNs: UInt64)?
@@ -156,6 +161,11 @@ enum Banner: Equatable, Sendable {
             if let previous = lastBootID, previous != info.bootID {
                 // A new drone run: every drone-derived property resets.
                 telemetry = nil; status = nil; flightState = nil; prearm = []; faults = []
+                heightMonitor = HeightCeilingMonitor(); heightBand = nil
+                // A new drone clock: the zoom switches recorded so far no longer apply. The drone reports its zoom
+                // at once for the new session and twice more within 4 s, so a report handled before this reset
+                // comes again (I-25).
+                env.cameraZoom.reset(); cameraZoom = 1; zoomAvailable = false
                 droneRestartedUntilNs = MonotonicClock.nowNs() &+ 5_000_000_000
                 log("link", 1, "Drone restarted (boot id \(String(info.bootID, radix: 16)))")
             }
@@ -185,6 +195,8 @@ enum Banner: Equatable, Sendable {
         let now = MonotonicClock.nowNs()
         prearm = t.prearm
         flightState = t.state
+        let band = heightMonitor.update(altitudeM: t.altitudeM)
+        if band != heightBand { heightBand = band }
         if now - lastTelemetryPublishNs >= 40_000_000 || previous != t.state {
             telemetry = t                               // 25 Hz or less
             lastTelemetryPublishNs = now
@@ -227,6 +239,10 @@ enum Banner: Equatable, Sendable {
 
     private func handleEvent(_ e: EventMessage) async {
         env.sdCard.apply(e)
+        if e.code == .camZoom {
+            // The drone repeats this event; only a new switch is logged.
+            guard handleCamZoom(e) else { return }
+        }
         await env.log.append(e, atNs: MonotonicClock.nowNs())
         if e.code == .battery { Haptics.warning() }
         events = await env.log.recent(50)
@@ -432,6 +448,7 @@ enum Banner: Equatable, Sendable {
         if assistPhase == .ended(.targetLost) { return .targetLost }
         if degrade.linkIndicator == .poor { return .linkPoor }
         if flags.contains(.battWarn) { return .batteryWarn }
+        if heightBand == .above { return .heightCeiling }
         if thermal == .serious || thermal == .critical { return .thermal(thermal) }
         if let until = controllerLostUntilNs, now < until { return .controllerLost }
         if let r = recorderStopped, now < r.untilNs { return .recordingStopped(r.text) }
@@ -485,6 +502,24 @@ enum Banner: Equatable, Sendable {
 
     func setVideoProfile(_ profile: UInt8, fpsCap: UInt8) async {
         _ = await command(.setVideoProfile, arg0: Int32(profile), arg1: Int32(fpsCap))
+    }
+
+    /// Camera zoom (I-25): SET_PARAM CAM_ZOOM. The zoom changes when EVENT CAM_ZOOM says so, with the first frame
+    /// captured at it.
+    func setCameraZoom(_ zoom: Int32) async {
+        let ack = await command(.setParam, arg0: Int32(ParamDef.camZoomID), arg1: zoom)
+        if ack?.result == .errUnsupported { zoomAvailable = false }
+    }
+
+    /// Returns true for a switch not seen before.
+    private func handleCamZoom(_ e: EventMessage) -> Bool {
+        let zoom = e.arg0 == 2 ? 2.0 : 1.0
+        let result = CamZoomResult(rawValue: e.arg2) ?? .ok
+        let isNew = env.cameraZoom.record(zoom: zoom, fromCaptureTsMs: UInt32(bitPattern: e.arg1))
+        cameraZoom = env.cameraZoom.current
+        zoomAvailable = result != .unsupported
+        if isNew && result == .sensorError { showNotice("The camera refused the 2x window. Back at 1x.") }
+        return isNew
     }
 
     func setParam(id: UInt16, value: Int32) async -> CommandAckMessage? {

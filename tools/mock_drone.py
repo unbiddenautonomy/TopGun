@@ -213,6 +213,8 @@ class DroneConfig:
     video: str = "synthetic"
     seed: int = 1
     physics_dt_s: float = 0.002
+    baro: bool = True          # split only: the flight controller sends barometer frames (I-7)
+    zoom_supported: bool = True   # the camera has a 2x window (I-25)
 
 
 @dataclass
@@ -318,6 +320,12 @@ class MockDrone:
         self.fc_mode_code = 2
         self.frames_sent = 0
         self.frames_window = collections.deque()
+        # I-25: zoom in effect and the capture time of its first frame. The event goes out with the first frame at a
+        # new zoom, and once for every new session.
+        self.zoom = 1
+        self.zoom_switch_ts = 0
+        self.zoom_event_pending = self.params[41] != 1
+        self.zoom_session_seen = 0
 
     # --- helpers ------------------------------------------------------------------------------
     def _send(self, msg: c.Message, addr) -> tuple[bytes, tuple[str, int]]:
@@ -528,7 +536,13 @@ class MockDrone:
                 caps |= c.Capability.SD_CARD_MOUNTED
         if self.cfg.target == "split":
             caps |= c.Capability.CURRENT_SENSOR
+        if self.has_baro():
+            caps |= c.Capability.BARO
         return int(caps)
+
+    def has_baro(self) -> bool:
+        """Only the split target has a barometer, on the flight controller (I-7). The single target has none."""
+        return self.cfg.target == "split" and self.cfg.baro
 
     def _setpoint(self, m: c.Setpoint, header: c.Header, delay: int, now_ms: int) -> Out:
         if m.flags & c.SpFlag.ESTOP and self.state not in (S.BOOT, S.EMERGENCY_DISARMED):
@@ -704,8 +718,12 @@ class MockDrone:
                 return CommandResult.OK, self.params[p.pid]
             if p.live is not True and st not in (S.CALIBRATING, S.DISARMED_SAFE, S.EMERGENCY_DISARMED):
                 return CommandResult.ERR_STATE, self.params[p.pid]
+            if p.pid == 41 and m.arg1 == 2 and not self.cfg.zoom_supported:
+                return CommandResult.ERR_UNSUPPORTED, self.params[p.pid]
             if not p.valid(m.arg1):
                 return CommandResult.ERR_ARG, self.params[p.pid]
+            if p.pid == 41 and m.arg1 != self.params[41]:
+                self.zoom_event_pending = True
             self.params[p.pid] = m.arg1
             self._event(EventCode.PARAM_CHANGED, c.Severity.INFO, p.pid, m.arg1, 0)
             return CommandResult.OK, m.arg1
@@ -996,7 +1014,7 @@ class MockDrone:
             echo_hb_seq=self.hb_seq, echo_hb_hold_ms=hb_hold, last_sp_seq=self.sp_seq,
             sp_age_ms=self.sp_age(now_ms), sp_loss_permille=self.sp_loss_permille(), rssi_dbm=-48,
             thr_ceiling_pct=self.params[5] // 100, prearm_fail_mask=self.prearm_mask(now_ms),
-            alt_cm=int(self.sim.height() * 100))
+            alt_cm=max(-32767, min(32767, int(self.sim.height() * 100))) if self.has_baro() else 0x7FFF)
 
     def _status(self, now_ms: int) -> c.Status:
         w, h, q, fps = VIDEO_PROFILES[self.video_profile]
@@ -1023,6 +1041,14 @@ class MockDrone:
         if (self.cfg.scenario == "video_stall" and now_ms - self.boot_ms >= 10000
                 and (now_ms - self.boot_ms - 10000) % 20000 < 5000):
             return []
+        if self.zoom_event_pending:
+            self.zoom_event_pending = False
+            self.zoom = self.params[41]
+            self.zoom_switch_ts = now_ms
+            self._event(EventCode.CAM_ZOOM, c.Severity.INFO, self.zoom, now_ms, int(c.CamZoomResult.OK))
+        elif s.session_id != self.zoom_session_seen:
+            self._event(EventCode.CAM_ZOOM, c.Severity.INFO, self.zoom, self.zoom_switch_ts, int(c.CamZoomResult.OK))
+        self.zoom_session_seen = s.session_id
         jpeg = self.frame_source(self, w, h, now_ms)
         if not jpeg:
             return []
@@ -1046,7 +1072,8 @@ def synthetic_source(target_motion: str = "walk"):
     target = Target()
 
     def source(drone: MockDrone, w: int, h: int, now_ms: int) -> bytes:
-        r = renderers.setdefault((w, h), SceneRenderer(w, h))
+        z = getattr(drone, "zoom", 1)
+        r = renderers.setdefault((w, h, z), SceneRenderer(w, h, zoom=z))
         if target_motion == "walk":
             target.east_m = 1.0 * math.sin(now_ms / 6000.0)
         target.visible = drone.target_visible
@@ -1079,6 +1106,15 @@ def mjpeg_source(path: str):
     def source(drone: MockDrone, w: int, h: int, now_ms: int) -> bytes:
         f = frames[state["i"] % len(frames)]
         state["i"] += 1
+        if getattr(drone, "zoom", 1) == 2:     # I-25: the centre half of the frame at the same size
+            import io
+            from PIL import Image
+            img = Image.open(io.BytesIO(f))
+            fw, fh = img.size
+            img = img.crop((fw // 4, fh // 4, fw // 4 + fw // 2, fh // 4 + fh // 2)).resize((fw, fh))
+            buf = io.BytesIO()
+            img.convert("RGB").save(buf, format="JPEG", quality=80)
+            f = buf.getvalue()
         return f
 
     return source
@@ -1089,7 +1125,7 @@ def mjpeg_source(path: str):
 
 def serve(args) -> None:
     cfg = DroneConfig(target=args.target, fps=args.fps, battery_mv=args.battery_mv, scenario=args.scenario,
-                      video=args.video, seed=args.seed)
+                      video=args.video, seed=args.seed, baro=not getattr(args, "no_baro", False))
     source = synthetic_source() if args.video == "synthetic" else mjpeg_source(args.video)
     t0 = time.monotonic()
 
@@ -1158,6 +1194,8 @@ def main(argv=None) -> None:
     ap.add_argument("--scenario", choices=SCENARIOS, default="nominal")
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--log-setpoints", help="CSV file of setpoint arrival times")
+    ap.add_argument("--no-baro", action="store_true",
+                    help="split: a flight controller that sends no barometer frames (Betaflight 4.5), so no altitude")
     serve(ap.parse_args(argv))
 
 
