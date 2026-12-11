@@ -1,4 +1,5 @@
 #include <unity.h>
+#include "tg_unity_float.h"
 #include <cmath>
 #include "hover_estimator.h"
 
@@ -60,7 +61,7 @@ void test_each_gate_term_blocks_learning() {
     in.thr_relative = false;
     in.c = 0.9f;
     h.step(in, 0.01f);
-    TEST_ASSERT_GREATER_THAN(0.26f, h.value());
+    TEST_ASSERT_GREATER_THAN_FLOAT(0.26f, h.value());
 }
 
 void test_clamp_and_valid_timing_and_reset() {
@@ -72,7 +73,7 @@ void test_clamp_and_valid_timing_and_reset() {
     h.step(flying(1990, 0.39f), 0.01f);
     TEST_ASSERT_TRUE(h.valid());
     for (int i = 0; i < 2000; ++i) h.step(flying(i * 10, 0.39f), 0.01f);
-    TEST_ASSERT_LESS_OR_EQUAL(1.5f * 0.26f + 1e-6f, h.value());
+    TEST_ASSERT_LESS_OR_EQUAL_FLOAT(1.5f * 0.26f + 1e-6f, h.value());
     h.onTakeoff();
     TEST_ASSERT_FLOAT_WITHIN(1e-6f, 0.26f, h.value());
     TEST_ASSERT_FALSE(h.valid());
@@ -111,7 +112,7 @@ void test_split_with_baro_vario_gate() {
         in.alt_sample_count = k + 1;
         h.step(in, 0.01f);
     }
-    TEST_ASSERT_GREATER_THAN(0.23f, h.value());
+    TEST_ASSERT_GREATER_THAN_FLOAT(0.23f, h.value());
 }
 
 int main(int, char**) {

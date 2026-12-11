@@ -1,4 +1,5 @@
 #include <unity.h>
+#include "tg_unity_float.h"
 #include <cmath>
 #include "quad_x_mixer.h"
 
@@ -14,22 +15,22 @@ static MixOutput mix(float thr, float r, float p, float y, float k_v = 1.0f, flo
 void test_signs_pure_roll_pitch_yaw() {
     // Positive roll (right side down): more thrust on the left (M3, M4).
     MixOutput o = mix(0.4f, 0.1f, 0.0f, 0.0f);
-    TEST_ASSERT_LESS_THAN(0.4f, o.u[0]);
-    TEST_ASSERT_LESS_THAN(0.4f, o.u[1]);
-    TEST_ASSERT_GREATER_THAN(0.4f, o.u[2]);
-    TEST_ASSERT_GREATER_THAN(0.4f, o.u[3]);
+    TEST_ASSERT_LESS_THAN_FLOAT(0.4f, o.u[0]);
+    TEST_ASSERT_LESS_THAN_FLOAT(0.4f, o.u[1]);
+    TEST_ASSERT_GREATER_THAN_FLOAT(0.4f, o.u[2]);
+    TEST_ASSERT_GREATER_THAN_FLOAT(0.4f, o.u[3]);
     // Positive pitch (nose up): more thrust at the front (M2, M4).
     o = mix(0.4f, 0.0f, 0.1f, 0.0f);
-    TEST_ASSERT_LESS_THAN(0.4f, o.u[0]);
-    TEST_ASSERT_GREATER_THAN(0.4f, o.u[1]);
-    TEST_ASSERT_LESS_THAN(0.4f, o.u[2]);
-    TEST_ASSERT_GREATER_THAN(0.4f, o.u[3]);
+    TEST_ASSERT_LESS_THAN_FLOAT(0.4f, o.u[0]);
+    TEST_ASSERT_GREATER_THAN_FLOAT(0.4f, o.u[1]);
+    TEST_ASSERT_LESS_THAN_FLOAT(0.4f, o.u[2]);
+    TEST_ASSERT_GREATER_THAN_FLOAT(0.4f, o.u[3]);
     // Positive yaw (clockwise): counter-clockwise props (M2, M3) speed up.
     o = mix(0.4f, 0.0f, 0.0f, 0.1f);
-    TEST_ASSERT_LESS_THAN(0.4f, o.u[0]);
-    TEST_ASSERT_GREATER_THAN(0.4f, o.u[1]);
-    TEST_ASSERT_GREATER_THAN(0.4f, o.u[2]);
-    TEST_ASSERT_LESS_THAN(0.4f, o.u[3]);
+    TEST_ASSERT_LESS_THAN_FLOAT(0.4f, o.u[0]);
+    TEST_ASSERT_GREATER_THAN_FLOAT(0.4f, o.u[1]);
+    TEST_ASSERT_GREATER_THAN_FLOAT(0.4f, o.u[2]);
+    TEST_ASSERT_LESS_THAN_FLOAT(0.4f, o.u[3]);
     TEST_ASSERT_FALSE(o.saturated);
     TEST_ASSERT_FLOAT_WITHIN(1e-6f, 0.5f, o.u[1]);
 }
@@ -51,8 +52,8 @@ void test_outputs_stay_in_range_for_random_inputs() {
         const MixOutput o = mix(rnd(0.0f, 1.0f), rnd(-0.35f, 0.35f), rnd(-0.35f, 0.35f), rnd(-0.25f, 0.25f),
                                 rnd(0.85f, 1.25f), u_max);
         for (int m = 0; m < 4; ++m) {
-            TEST_ASSERT_GREATER_OR_EQUAL(QuadXMixer::kUMin - 1e-6f, o.u[m]);
-            TEST_ASSERT_LESS_OR_EQUAL(u_max + 1e-6f, o.u[m]);
+            TEST_ASSERT_GREATER_OR_EQUAL_FLOAT(QuadXMixer::kUMin - 1e-6f, o.u[m]);
+            TEST_ASSERT_LESS_OR_EQUAL_FLOAT(u_max + 1e-6f, o.u[m]);
         }
     }
 }
@@ -64,8 +65,8 @@ void test_yaw_given_up_first() {
     const float roll_diff = (o.u[2] + o.u[3]) - (o.u[0] + o.u[1]);
     TEST_ASSERT_FLOAT_WITHIN(1e-4f, 4.0f * 0.15f, roll_diff);
     const float yaw_diff = (o.u[1] + o.u[2]) - (o.u[0] + o.u[3]);
-    TEST_ASSERT_LESS_THAN(4.0f * 0.2f, yaw_diff);
-    TEST_ASSERT_GREATER_OR_EQUAL(0.0f, yaw_diff);
+    TEST_ASSERT_LESS_THAN_FLOAT(4.0f * 0.2f, yaw_diff);
+    TEST_ASSERT_GREATER_OR_EQUAL_FLOAT(0.0f, yaw_diff);
 }
 
 void test_roll_and_pitch_scaled_together_when_still_too_wide() {
