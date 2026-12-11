@@ -1,0 +1,15 @@
+cmake_minimum_required(VERSION 3.16.0)
+if(NOT DEFINED TG_TARGET)
+    get_filename_component(TG_ENV_NAME "${CMAKE_BINARY_DIR}" NAME)
+    if(TG_ENV_NAME MATCHES "^single_esp32")
+        set(TG_TARGET "single_esp32")
+    else()
+        set(TG_TARGET "split_fc")
+    endif()
+endif()
+set(SDKCONFIG_DEFAULTS "sdkconfig.defaults;sdkconfig.defaults.${TG_TARGET}")
+include($ENV{IDF_PATH}/tools/cmake/project.cmake)
+# Component CMakeLists files are also evaluated in script mode during requirement expansion, where
+# plain cache variables are not visible. A build property is, so the target travels that way.
+idf_build_set_property(TG_TARGET "${TG_TARGET}")
+project(topgun_firmware)

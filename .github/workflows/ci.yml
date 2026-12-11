@@ -1,0 +1,20 @@
+# .github/workflows/ci.yml
+name: ci
+on:
+  workflow_dispatch:
+jobs:
+  host:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - uses: actions/cache@v4
+        with: { path: ~/.platformio, key: "pio-${{ hashFiles('firmware/platformio.ini') }}" }
+      - run: pip install platformio -r tools/requirements.txt
+      - run: cp firmware/secrets.example.ini firmware/secrets.ini
+      - run: cd firmware && pio test -e native
+      - run: cd firmware && pio run -e split_fc -e split_fc_sd -e single_esp32
+      - run: swift test --package-path ios/TopGunKit
+      - run: pytest tools/tests

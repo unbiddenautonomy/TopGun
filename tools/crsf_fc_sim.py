@@ -1,0 +1,163 @@
+#!/usr/bin/env python3
+"""Serial flight controller stand-in (blueprint 7.2).
+
+Lets the split firmware run on a bare XIAO with a USB serial adapter: reads the CRSF RC frames the XIAO
+sends at 420000 baud and answers with battery, attitude, and flight-mode telemetry the way Betaflight does
+with the configuration of docs/betaflight_cli.txt. Exercises T6, FC_ARM_REFUSED, and FC_LINK_FAULT
+without a flight controller.
+
+Behaviour, from the CLI block of 4.5:
+- CH5 at 1700 us or more is the ARM switch (aux 0). CH6 at 1300 us or more is ANGLE mode (aux 1).
+- Betaflight arms only with CH3 at or below min_check (1050 us), and only after the arm delay.
+- The flight-mode string is "STAB" when armed in ANGLE mode, "ACRO" without ANGLE, and gets a trailing
+  "*" while disarmed. "!FS!" is sent when no RC frame arrived for 300 ms (failsafe).
+- Attitude follows the roll and pitch sticks through a first-order lag, as an angle-mode response would.
+
+Usage: crsf_fc_sim.py --port /dev/ttyUSB0 --arm-delay-ms 100 [--refuse-arm] [--silent-after-s 30]
+"""
+
+from __future__ import annotations
+
+import argparse
+import math
+import sys
+import time
+from dataclasses import dataclass
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from tglp import codec as c  # noqa: E402
+
+ANGLE_LIMIT_DEG = 35.0    # set angle_limit = 35
+TAU_S = 0.12              # attitude response lag of the stand-in
+
+
+@dataclass
+class FcSimConfig:
+    arm_delay_ms: int = 100
+    refuse_arm: bool = False
+    silent_after_s: float | None = None
+    vbat_dv: int = 80        # 8.0 V
+    current_da: int = 3
+
+
+class FcSim:
+    """Pure logic: feed() takes UART bytes, poll() returns the bytes to write. Times in seconds."""
+
+    def __init__(self, cfg: FcSimConfig, t0: float = 0.0):
+        self.cfg = cfg
+        self.t0 = t0
+        self.parser = c.CrsfParser()
+        self.channels_us = [1500] * 16
+        self.last_rc_t: float | None = None
+        self.armed = False
+        self.arm_request_t: float | None = None
+        self.roll = 0.0
+        self.pitch = 0.0
+        self.yaw = 0.0
+        self.mah = 0.0
+        self.last_t = t0
+        self.next_att = t0
+        self.next_batt = t0
+        self.next_mode = t0
+        self.rc_frames = 0
+
+    def feed(self, data: bytes, t: float) -> None:
+        for frame_type, payload in self.parser.feed(data):
+            if frame_type == c.CRSF_TYPE_RC and len(payload) == 22:
+                self.channels_us = [c.crsf_ticks_to_us(x) for x in c.crsf_rc_ticks(payload)]
+                self.last_rc_t = t
+                self.rc_frames += 1
+
+    def failsafe(self, t: float) -> bool:
+        return self.last_rc_t is None or t - self.last_rc_t > 0.3
+
+    def angle_mode(self) -> bool:
+        return self.channels_us[5] >= 1300
+
+    def mode_string(self, t: float) -> str:
+        if self.failsafe(t) and self.armed:
+            return "!FS!"
+        base = "STAB" if self.angle_mode() else "ACRO"
+        return base if self.armed else base + "*"
+
+    def mode_code(self, t: float) -> int:
+        text = self.mode_string(t).rstrip("*")
+        return {"ACRO": 1, "AIR": 1, "STAB": 2, "HOR": 3, "!FS!": 4, "!ERR": 5}.get(text, 6)
+
+    def _update(self, t: float) -> None:
+        dt = max(0.0, t - self.last_t)
+        self.last_t = t
+        ch = self.channels_us
+        arm_switch = ch[4] >= 1700
+        if not arm_switch or self.failsafe(t):
+            self.armed = False
+            self.arm_request_t = None
+        elif not self.armed and not self.cfg.refuse_arm:
+            if self.arm_request_t is None and ch[2] <= 1050:
+                self.arm_request_t = t
+            if self.arm_request_t is not None and (t - self.arm_request_t) * 1000 >= self.cfg.arm_delay_ms:
+                self.armed = True
+        a = 1.0 - math.exp(-dt / TAU_S) if dt > 0 else 0.0
+        roll_sp = (ch[0] - 1500) / 500.0 * math.radians(ANGLE_LIMIT_DEG) if self.armed else 0.0
+        pitch_sp = (ch[1] - 1500) / 500.0 * math.radians(ANGLE_LIMIT_DEG) if self.armed else 0.0
+        self.roll += a * (roll_sp - self.roll)
+        self.pitch += a * (pitch_sp - self.pitch)
+        if self.armed:
+            self.yaw = (self.yaw + (ch[3] - 1500) / 500.0 * math.radians(200) * dt + math.pi) % (2 * math.pi) - math.pi
+            thr = (ch[2] - 1000) / 1000.0
+            self.mah += (0.3 + 12.0 * max(0.0, thr) ** 1.7) * dt / 3.6
+
+    def poll(self, t: float) -> bytes:
+        self._update(t)
+        if self.cfg.silent_after_s is not None and t - self.t0 >= self.cfg.silent_after_s:
+            return b""
+        out = b""
+        if t >= self.next_att:
+            self.next_att = t + 0.04     # 25 Hz
+            # Betaflight reports nose-down pitch as positive (4.5), hence the default FC_ATT_SIGNS of 2.
+            out += c.crsf_attitude(int(-self.pitch * 10000), int(self.roll * 10000), int(self.yaw * 10000))
+        if t >= self.next_batt:
+            self.next_batt = t + 0.1     # 10 Hz
+            pct = max(0, min(100, int(100 - self.mah / 4.5)))
+            out += c.crsf_battery(self.cfg.vbat_dv, self.cfg.current_da, int(self.mah), pct)
+        if t >= self.next_mode:
+            self.next_mode = t + 0.2     # 5 Hz
+            out += c.crsf_flight_mode(self.mode_string(t))
+        return out
+
+
+def main(argv=None) -> None:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--port", required=True, help="serial port of the USB serial adapter")
+    ap.add_argument("--arm-delay-ms", type=int, default=100)
+    ap.add_argument("--refuse-arm", action="store_true")
+    ap.add_argument("--silent-after-s", type=float)
+    args = ap.parse_args(argv)
+    import serial   # pyserial, imported here so the tests run without a port
+
+    port = serial.Serial(args.port, c.CRSF_BAUD, timeout=0)
+    t0 = time.monotonic()
+    sim = FcSim(FcSimConfig(args.arm_delay_ms, args.refuse_arm, args.silent_after_s), 0.0)
+    last_print = 0.0
+    try:
+        while True:
+            t = time.monotonic() - t0
+            data = port.read(512)
+            if data:
+                sim.feed(data, t)
+            out = sim.poll(t)
+            if out:
+                port.write(out)
+            if t - last_print >= 1.0:
+                last_print = t
+                print(f"t={t:.0f}s rc={sim.rc_frames} crc_err={sim.parser.crc_errors} armed={sim.armed} "
+                      f"mode={sim.mode_string(t)} ch={sim.channels_us[:8]}", flush=True)
+            time.sleep(0.002)
+    except KeyboardInterrupt:
+        pass
+
+
+if __name__ == "__main__":
+    main()
