@@ -105,16 +105,23 @@ Places where the contracts left a choice. Each is the most likely reading; none 
 
 ## 4. What was and was not run before this commit
 
+Local runs are on the build machine; CI is one manual run of `.github/workflows/ci.yml` on `ubuntu-latest`.
+
 | Suite | Status |
 | --- | --- |
-| Firmware host tests (`core/`, 21 suites), normal and with sanitizers | Pass |
-| ESP-IDF 5.5 builds: split, split with microSD, single, split with every option, single with the physical-controller hook | Pass |
-| `pio test -e native` and `pio run` | Not run: PlatformIO's registry was unreachable from the build machine. The same sources were built with ESP-IDF directly. |
-| `pytest tools/tests` | Pass |
-| `swift test --package-path ios/TopGunKit` | Not run: no Swift toolchain was available. Every Swift file passed a syntax parse only. |
-| `xcodebuild test` (app target) | Not run: needs a Mac. |
+| Firmware host tests (`core/`, 21 suites), normal and with sanitizers | Pass, local (CMake runner with the Unity shim) |
+| `pio test -e native` (real Unity 2.6.1) | Pass on CI: 185 test cases |
+| ESP-IDF 5.5 builds: split, split with microSD, single, split with every option, single with the physical-controller hook | Pass, local |
+| `pio run -e split_fc -e split_fc_sd -e single_esp32` | Pass on CI. Flash 29.7 %, 32.6 % and 31.1 % of 3 MB; RAM about 20 % |
+| `pytest tools/tests` | Pass: 78 local; 77 on CI plus 1 skipped (the runner has no `ffprobe`) |
+| `swift test --package-path ios/TopGunKit` | Pass on CI (Linux): 144 tests |
+| `xcodebuild test` (app target) | Not run: needs a Mac. Every app Swift file passed a syntax parse only. |
 
-Run `tools/prepush.sh` on a Mac with the test iPhone attached (`TG_DEVICE=...`) to close the last three rows.
+The first CI run found 6 failing cases that the local runner had passed: Unity's `TEST_ASSERT_GREATER_THAN` family
+casts its arguments to an integer, so a float threshold such as 0.4f became 0. Float comparisons now use the
+`_FLOAT` forms, and the shim refuses a floating-point value in an integer assertion at compile time.
+
+Run `tools/prepush.sh` on a Mac with the test iPhone attached (`TG_DEVICE=...`) to close the last row.
 
 ## 5. Options I-7 and I-25
 
