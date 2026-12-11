@@ -7,6 +7,7 @@
 #include "esp_random.h"
 #include "esp_system.h"
 #include "esp_task_wdt.h"
+#include "camera_zoom.h"
 #include "hal_policy.h"
 #include "packet_codec.h"
 #include "param_views.h"
@@ -171,7 +172,7 @@ void Orchestrator::begin() {
     rebuildConfigs();
     param_generation_ = params_.generation();
     shared_.video_control = VideoControl{static_cast<uint8_t>(params_.value(ParamId::VIDEO_PROFILE_DEFAULT)), 0, 0xFF, 0, 0,
-                                         true, 1};
+                                         true, 1, static_cast<uint8_t>(params_.value(ParamId::CAM_ZOOM))};
     shared_.capabilities.store(capability::ATTITUDE_25HZ);
 
     // 4. Vehicle output, on core 1 so its UART, SPI, and RMT interrupts are serviced there. Outputs are stopped on return.
@@ -444,6 +445,16 @@ void Orchestrator::stateTick(uint32_t now) {
     if (params_.generation() != param_generation_) {
         param_generation_ = params_.generation();
         rebuildConfigs();
+        zoom_push_pending_ = true;
+    }
+    if (zoom_push_pending_ && xSemaphoreTake(shared_.video_ctrl_mutex, 0) == pdTRUE) {   // I-25, retried next tick if busy
+        const uint8_t zoom = static_cast<uint8_t>(params_.value(ParamId::CAM_ZOOM));
+        if (shared_.video_control.zoom != zoom) {
+            shared_.video_control.zoom = zoom;
+            ++shared_.video_control.generation;
+        }
+        xSemaphoreGive(shared_.video_ctrl_mutex);
+        zoom_push_pending_ = false;
     }
 
     // 5. Battery, then hover with the shaper output of the previous tick.
@@ -632,6 +643,12 @@ CommandResult Orchestrator::setVideoProfile(uint8_t profile, uint8_t fps_cap, in
     value_out = resolveVideo(shared_.video_control).profile;
     xSemaphoreGive(shared_.video_ctrl_mutex);
     return CommandResult::OK;
+}
+
+bool Orchestrator::paramSupported(uint8_t id, int32_t value) const {
+    if (id == static_cast<uint8_t>(ParamId::CAM_ZOOM) && value == 2)
+        return !camera_.faulted() && cameraZoomSupported(camera_.stats().sensor_pid);
+    return true;
 }
 
 CommandResult Orchestrator::sdRecord(bool start, int32_t& value_out) {
@@ -892,6 +909,15 @@ void Orchestrator::hookPrintStats(void* ctx) {
                 s.tx_fps_x10 % 10, s.frames_dropped, self->shared_.flight_state.load(), self->shared_.degrade_level.load(),
                 self->shared_.system_fault_bits.load(), static_cast<unsigned long>(self->acks_dropped_.load()),
                 self->late_ticks_1s_);
+    // Vehicle feedback sample counters, for Gate 1 test 6: on split they count CRSF attitude, battery, and
+    // barometer frames (alt counts up only when the flight controller sends 0x09, option I-7).
+    VehicleFeedback fb{};
+    if (xQueuePeek(self->shared_.feedback_mailbox, &fb, 0) == pdTRUE) {
+        std::printf("fb healthy=%u att=%lu vbat=%lu alt=%lu alt_cm=%d fc_mode=%u\n", fb.healthy ? 1u : 0u,
+                    static_cast<unsigned long>(fb.attitude_sample_count), static_cast<unsigned long>(fb.vbat_sample_count),
+                    static_cast<unsigned long>(fb.alt_sample_count), fb.alt_valid ? fb.alt_cm : 0x7FFF,
+                    static_cast<unsigned>(fb.fc_mode_code));
+    }
 }
 
 CommandResult Orchestrator::hookParamGet(void* ctx, uint8_t id, int32_t& value_out) {

@@ -1,6 +1,7 @@
 #include "tg_build.h"
 #include "camera_streamer.h"
 #include <cstring>
+#include "camera_zoom.h"
 #include "esp_camera.h"
 #include "tg_config.h"
 
@@ -12,6 +13,7 @@ constexpr uint32_t kFaultRetryMs = 1000;
 constexpr uint8_t  kSendRetries = 3;
 constexpr uint32_t kNoMemWaitMs = 2;
 constexpr uint32_t kWindowMs = 1000;
+constexpr uint32_t kZoomRepeatMs = 2000, kZoomRepeatForMs = 10000;
 
 framesize_t frameSizeFor(uint8_t profile) {
     switch (profile) {
@@ -70,9 +72,11 @@ Status CameraStreamer::begin(const Config& cfg) {
     s->set_quality(s, active_.jpeg_quality);
     portENTER_CRITICAL(&stats_lock_);
     stats_.sensor_pid = s->id.PID;
+    sensor_pid_ = s->id.PID;
     stats_.profile = active_.profile;
     stats_.jpeg_quality = active_.jpeg_quality;
     stats_.fps_cap = active_.fps_cap;
+    stats_.zoom = 1;
     portEXIT_CRITICAL(&stats_lock_);
     return Status::OK;
 }
@@ -94,8 +98,10 @@ bool CameraStreamer::faulted() const { return faulted_.load(); }
 void CameraStreamer::applySettings(const VideoSettings& v, uint32_t now_ms) {
     sensor_t* s = esp_camera_sensor_get();
     if (s != nullptr) {
-        if (v.profile != active_.profile) s->set_framesize(s, frameSizeFor(v.profile));
-        if (v.jpeg_quality != active_.jpeg_quality) s->set_quality(s, v.jpeg_quality);
+        const bool geometry = v.profile != active_.profile || v.zoom != active_.zoom;
+        if (geometry) applyZoom(s, v);
+        // A sensor mode change can reload the sensor's own JPEG settings, so the quality follows every geometry change.
+        if (geometry || v.jpeg_quality != active_.jpeg_quality) s->set_quality(s, v.jpeg_quality);
     }
     active_ = v;
     discard_frames_ = 2;
@@ -106,6 +112,46 @@ void CameraStreamer::applySettings(const VideoSettings& v, uint32_t now_ms) {
     e.arg[0] = v.profile;
     e.arg[1] = v.fps_cap;
     e.arg[2] = v.jpeg_quality;
+    e.t_ms = now_ms;
+    events_.post(e);
+}
+
+// The profile's full field first, which also undoes a 2x window, then the 2x window when asked for (I-25). A failed
+// window goes back to the full field. The event waits for the first frame captured after the discards.
+void CameraStreamer::applyZoom(sensor_t* s, const VideoSettings& v) {
+    s->set_framesize(s, frameSizeFor(v.profile));
+    uint8_t zoom = 1;
+    CamZoomResult result = CamZoomResult::OK;
+    if (v.zoom == 2) {
+        const SensorWindow w = cameraZoomWindow(s->id.PID, v.profile);
+        if (!w.ok || s->set_res_raw == nullptr) {
+            result = CamZoomResult::UNSUPPORTED;
+        } else if (s->set_res_raw(s, w.start_x, w.start_y, w.end_x, w.end_y, w.offset_x, w.offset_y, w.total_x,
+                                  w.total_y, w.output_x, w.output_y, w.scale, w.binning) != 0) {
+            result = CamZoomResult::SENSOR_ERROR;
+            s->set_framesize(s, frameSizeFor(v.profile));
+        } else {
+            zoom = 2;
+        }
+    }
+    if (zoom != zoom_in_effect_ || result != CamZoomResult::OK) {
+        zoom_in_effect_ = zoom;
+        zoom_result_ = result;
+        zoom_event_pending_ = true;
+    }
+}
+
+void CameraStreamer::postZoomEvent(uint32_t now_ms) {
+    EventRecord e{};
+    e.code = event_code::CAM_ZOOM;
+    e.severity = zoom_result_ == CamZoomResult::OK ? 1 : 2;
+    e.arg_count = 3;
+    e.arg[0] = zoom_in_effect_;
+    e.arg[1] = static_cast<int32_t>(zoom_switch_ts_);
+    // A camera without a 2x window says so at 1x too, so the app can hide its zoom control.
+    const CamZoomResult r = zoom_result_ == CamZoomResult::OK && !cameraZoomSupported(sensor_pid_)
+                                ? CamZoomResult::UNSUPPORTED : zoom_result_;
+    e.arg[2] = static_cast<int32_t>(r);
     e.t_ms = now_ms;
     events_.post(e);
 }
@@ -122,6 +168,7 @@ void CameraStreamer::closeWindow(uint32_t now_ms) {
     s.profile = active_.profile;
     s.jpeg_quality = active_.jpeg_quality;
     s.fps_cap = active_.fps_cap;
+    s.zoom = zoom_in_effect_;
     portENTER_CRITICAL(&stats_lock_);
     stats_ = s;
     portEXIT_CRITICAL(&stats_lock_);
@@ -166,6 +213,32 @@ void CameraStreamer::taskLoop() {
             control_generation_ = local_control_.generation;
             const VideoSettings v = resolveVideo(local_control_);
             applySettings(v, now);
+        }
+
+        // 4b. Zoom event (I-25): the first frame after the discards is the first at the new zoom. Then the repeats,
+        // and one for each newly bound session, so the app always knows which frames are zoomed.
+        if (zoom_event_pending_ && discard_frames_ == 0) {
+            zoom_event_pending_ = false;
+            zoom_switch_ts_ = capture_ts_ms;
+            postZoomEvent(now);
+            zoom_repeat_until_ms_ = now + kZoomRepeatForMs;
+            zoom_next_repeat_ms_ = now + kZoomRepeatMs;
+        } else if (zoom_repeat_until_ms_ != 0 && static_cast<int32_t>(now - zoom_next_repeat_ms_) >= 0) {
+            postZoomEvent(now);
+            zoom_next_repeat_ms_ = now + kZoomRepeatMs;
+            if (static_cast<int32_t>(now - zoom_repeat_until_ms_) >= 0) zoom_repeat_until_ms_ = 0;
+        }
+        if (session.bound && session.generation != session_generation_seen_) {
+            // A new session hears the zoom now and twice more, 2 s apart: the app may reset its timeline after
+            // handling the first report.
+            session_generation_seen_ = session.generation;
+            if (!zoom_event_pending_) {
+                postZoomEvent(now);
+                if (zoom_repeat_until_ms_ == 0) {
+                    zoom_repeat_until_ms_ = now + 2 * kZoomRepeatMs;
+                    zoom_next_repeat_ms_ = now + kZoomRepeatMs;
+                }
+            }
         }
 
         // 5. Return the frame unsent when video is off, unbound, inside the frame cap, too large, or being discarded.

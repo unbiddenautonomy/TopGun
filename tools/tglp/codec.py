@@ -8,6 +8,7 @@ tests/test_codec_vectors.py checks this module against the golden vectors of 3.1
 from __future__ import annotations
 
 import enum
+import math
 import struct
 from dataclasses import dataclass, field, fields
 from typing import ClassVar
@@ -155,6 +156,13 @@ class EventCode(enum.IntEnum):
     BOOT_INFO = 0x000D
     CTRL_OVERRUN = 0x000E
     THR_CEILING = 0x000F
+    CAM_ZOOM = 0x0010        # I-25: arg0 zoom in effect, arg1 capture_ts_ms of its first frame, arg2 CamZoomResult
+
+
+class CamZoomResult(enum.IntEnum):
+    OK = 0
+    UNSUPPORTED = 1
+    SENSOR_ERROR = 2
 
 
 class Severity(enum.IntEnum):
@@ -686,8 +694,41 @@ def crsf_flight_mode(text: str) -> bytes:
     return crsf_frame(CRSF_TYPE_FLIGHT_MODE, text.encode("ascii")[:15] + b"\x00")
 
 
-def crsf_baro(alt_dm: int) -> bytes:
-    return crsf_frame(CRSF_TYPE_BARO, struct.pack(">H", (alt_dm + 10000) & 0x7FFF))
+def crsf_alt_packed(alt_dm: int) -> int:
+    """Altitude field of the 0x09 frame, as Betaflight 2025.12 packs it (calcAltitudePacked): decimetres plus
+    10000 while that fits in 15 bits, otherwise whole metres with bit 15 set. Below -1000 m it sends 0."""
+    v = alt_dm + 10000
+    if v < 0:
+        return 0
+    if v < 0x8000:
+        return v
+    return min((alt_dm + 5) // 10, 0x7FFE) | 0x8000
+
+
+def crsf_vario_packed(cm_s: int) -> int:
+    """Vertical-speed byte Betaflight 2025.12 appends to the 0x09 frame (calcVerticalSpeedPacked): a signed log
+    scale with Kl = 100 and Kr = 0.026, so 1 m/s is 27 and the byte saturates near 27 m/s. The firmware ignores
+    it (4.5: later bytes are ignored); the stand-in sends it so the frame length matches a real flight controller."""
+    sign = -1 if cm_s < 0 else 1
+    r = round(math.log(cm_s * sign / 100.0 + 1) / 0.026) * sign
+    return max(-128, min(127, r))
+
+
+def crsf_baro(alt_dm: int, vario_cm_s: int | None = None) -> bytes:
+    """0x09 barometric altitude. Without vario_cm_s the payload is the 2-byte form of the golden vector; with it,
+    the 3-byte form Betaflight 2025.12 and newer send. Betaflight 4.5 never sends this frame."""
+    payload = struct.pack(">H", crsf_alt_packed(alt_dm))
+    if vario_cm_s is not None:
+        payload += struct.pack(">b", crsf_vario_packed(vario_cm_s))
+    return crsf_frame(CRSF_TYPE_BARO, payload)
+
+
+def crsf_baro_alt_cm(payload: bytes) -> int:
+    """Mirror of CrsfCodec::decodeBaroAltitude: metres when bit 15 is set, else (value - 10000) decimetres."""
+    if len(payload) < 2:
+        raise ValueError("baro payload shorter than 2 bytes")
+    v = int.from_bytes(payload[:2], "big")
+    return (v & 0x7FFF) * 100 if v & 0x8000 else (v - 10000) * 10
 
 
 class CrsfParser:
@@ -813,4 +854,5 @@ PARAMS: dict[int, ParamDef] = {p.pid: p for p in [
     _p(38, "FC_ATT_SIGNS", 2, 0, 7, "S", False),
     _p(39, "LEVEL_TRIM_ROLL", 0, -500, 500, "1", False),
     _p(40, "LEVEL_TRIM_PITCH", 0, -500, 500, "1", False),
+    _p(41, "CAM_ZOOM", 1, 1, 2, "B", True),
 ]}

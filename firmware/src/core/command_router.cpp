@@ -46,6 +46,12 @@ RouterResult CommandRouter::handle(const RxCommand& cmd, FlightState state, uint
                 break;
             }
             const uint8_t id = static_cast<uint8_t>(cmd.arg0);
+            if (paramDef(id) != nullptr && !services_.paramSupported(id, cmd.arg1)) {
+                r.ack.result = CommandResult::ERR_UNSUPPORTED;
+                params_.get(id, cur);
+                r.ack.value = cur;
+                break;
+            }
             r.ack.result = params_.set(id, cmd.arg1, state, cur);
             r.ack.value = cur;
             if (r.ack.result == CommandResult::OK) {

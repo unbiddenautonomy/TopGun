@@ -307,3 +307,78 @@ def test_every_bundled_script_passes_against_the_mock():
     for path in scripts:
         runner, _ = run_loopback(json.loads(path.read_text()))
         assert runner.failures == [], path.name
+
+
+@pytest.mark.parametrize("cfg, has_baro", [(DroneConfig(), True), (DroneConfig(baro=False), False),
+                                           (DroneConfig(target="single"), False)])
+def test_altitude_and_baro_capability_only_with_a_barometer(cfg, has_baro):
+    drone = MockDrone(cfg, 0)
+    for t in range(0, 2000, 10):
+        drone.tick(t)
+    h = c.Hello(proto_min=1, proto_max=1, session_nonce=7)
+    ack = c.decode(drone.handle(c.encode(h, 0, 2000, 2000), APP_ADDR, 2000)[0][0])[1]
+    assert bool(ack.capabilities & c.Capability.BARO) == has_baro
+    alt = drone._telemetry(2000).alt_cm
+    assert (alt != 0x7FFF) == has_baro and (alt == 0 or not has_baro)
+
+
+def _bound_drone(cfg=None):
+    """A drone with a bound session. Also returns the CAM_ZOOM events tick() sent on the way."""
+    drone = MockDrone(cfg or DroneConfig(), 0, frame_source=synthetic_source("still"))
+    app = AppClient()
+    now = 0
+    sent = []
+
+    def tick(t):
+        for d, _ in drone.tick(t):
+            if d[3] == c.MsgType.EVENT:
+                e = c.decode(d)[1]
+                if e.event_code == c.EventCode.CAM_ZOOM:
+                    sent.append((e.arg0, e.arg1, e.arg2))
+
+    while app.session_id is None:
+        for p in app.tick(now):
+            for r, _ in drone.handle(p, APP_ADDR, now):
+                app.on_control(r, now)
+        tick(now)
+        now += 10
+    while drone.state != c.FlightState.DISARMED_SAFE:
+        tick(now)
+        now += 10
+    return drone, app, now, sent
+
+
+def _zoom_events(drone):
+    return [(e.arg0, e.arg1, e.arg2) for e in drone.events if e.event_code == c.EventCode.CAM_ZOOM]
+
+
+def _frame_at(drone, now):
+    """The JPEG of the next frame the mock sends, decoded."""
+    drone.next_video_ms = now
+    chunks = [c.decode_video_chunk(d)[1] for d, _ in drone._video(now)]
+    jpeg = b"".join(ch.data for ch in sorted(chunks, key=lambda ch: ch.chunk_idx))
+    return Image.open(io.BytesIO(jpeg)).convert("L")
+
+
+def test_cam_zoom_event_marks_the_first_zoomed_frame_and_the_view_narrows():
+    drone, app, now, sent = _bound_drone()
+    assert sent == [(1, 0, 0)]                                # once for the new session: 1x since boot
+    drone.events.clear()
+    wide = _frame_at(drone, now)
+    assert _zoom_events(drone) == []
+    ack = c.decode(drone.handle(app.command(c.CommandId.SET_PARAM, 41, 2, now), APP_ADDR, now)[0][0])[1]
+    assert ack.result == c.CommandResult.OK and ack.value == 2
+    assert _zoom_events(drone) == []                          # nothing until a frame is captured at 2x
+    zoomed = _frame_at(drone, now + 100)
+    assert _zoom_events(drone) == [(2, now + 100, 0)]
+    assert drone.zoom == 2
+    # The horizon and the ground texture fill more of a 2x frame: the image differs from the wide one.
+    diff = sum(abs(a - b) for a, b in zip(wide.tobytes(), zoomed.tobytes())) / (wide.width * wide.height)
+    assert diff > 2
+
+
+def test_cam_zoom_unsupported_keeps_1x():
+    drone, app, now, _ = _bound_drone(DroneConfig(zoom_supported=False))
+    ack = c.decode(drone.handle(app.command(c.CommandId.SET_PARAM, 41, 2, now), APP_ADDR, now)[0][0])[1]
+    assert ack.result == c.CommandResult.ERR_UNSUPPORTED and ack.value == 1
+    assert drone.params[41] == 1

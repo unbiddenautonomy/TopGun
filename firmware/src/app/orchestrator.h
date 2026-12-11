@@ -44,6 +44,7 @@ public:
     CommandResult setVideoProfile(uint8_t profile, uint8_t fps_cap, int32_t& value_out) override;
     CommandResult sdRecord(bool start, int32_t& value_out) override;
     CommandResult requestSaveParams() override;
+    bool          paramSupported(uint8_t id, int32_t value) const override;   // CAM_ZOOM 2 needs a camera window (I-25)
 private:
     Orchestrator();
     TaskHandle_t spawn(const cfg::TaskDef& def, TaskFunction_t fn);   // xTaskCreatePinnedToCore, then SystemMonitor::registerTask()
@@ -110,6 +111,7 @@ private:
     // tg_state only
     RxCommand pending_[4]{}; uint8_t pending_count_ = 0; ShaperOutput last_shaper_{}; uint32_t param_generation_ = 0;
     uint32_t reboot_at_ms_ = 0; uint16_t save_cmd_seq_ = 0; uint16_t session_id_seen_ = 0; uint16_t late_ticks_1s_ = 0;
+    bool zoom_push_pending_ = false;                  // CAM_ZOOM changed and VideoControl has not taken it yet
     FsmOutputs last_out_{};
     // one counter per message type, each used by one task
     uint16_t seq_hello_ack_ = 0;                    // tg_net_rx

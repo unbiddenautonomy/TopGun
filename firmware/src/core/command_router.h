@@ -10,6 +10,9 @@ public:
     virtual CommandResult setVideoProfile(uint8_t profile, uint8_t fps_cap, int32_t& value_out) = 0;   // value_out: profile now active
     virtual CommandResult sdRecord(bool start, int32_t& value_out) = 0;                                 // value_out: SdState
     virtual CommandResult requestSaveParams() = 0;                                                      // OK: started. ERR_BUSY: one is running.
+    // A value the parameter table allows but this hardware cannot honour: SET_PARAM answers ERR_UNSUPPORTED and keeps
+    // the current value. CAM_ZOOM 2 on a camera without a 2x window (I-25).
+    virtual bool paramSupported(uint8_t id, int32_t value) const { (void)id; (void)value; return true; }
 };
 
 struct RouterResult {

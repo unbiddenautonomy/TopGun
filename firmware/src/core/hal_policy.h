@@ -30,7 +30,7 @@ constexpr uint16_t kPhysSwitchUs = 1700;
 void controllerFromChannels(const uint16_t ch_us[16], ControllerSample& out);
 
 // ---- Video profile resolution (tg_video step 4) ----
-struct VideoSettings { uint8_t profile; uint8_t fps_cap; uint8_t jpeg_quality; };
+struct VideoSettings { uint8_t profile; uint8_t fps_cap; uint8_t jpeg_quality; uint8_t zoom; };   // zoom 1 or 2 (I-25)
 VideoSettings resolveVideo(const VideoControl& vc);
 uint32_t frameIntervalMs(uint8_t fps_cap);      // 1000 / cap, 0 for cap 0
 

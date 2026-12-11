@@ -145,14 +145,14 @@ def test_seq_newer_wraps():
 
 def test_parameter_table_matches_firmware_defaults():
     p = c.PARAMS
-    assert len(p) == 40 and sorted(p) == list(range(1, 41))
+    assert len(p) == 41 and sorted(p) == list(range(1, 42))
     assert p[8].default("split") == 2300 and p[8].default("single") == 2600
     assert p[17].valid(16000) and not p[17].valid(15000)
     assert p[38].applies_to("split") and not p[38].applies_to("single")
     # The firmware ParamStore table carries the same names, defaults, and ranges.
     src = (REPO / "firmware/src/core/param_store.cpp").read_text()
     rows = re.findall(r'\{(\d+), "(\w+)", (-?\d+), (-?\d+), (-?\d+), (-?\d+),', src)
-    assert len(rows) == 40
+    assert len(rows) == 41
     for pid, name, d_split, d_single, lo, hi in rows:
         d = p[int(pid)]
         assert (d.name, d.default_split, d.default_single, d.lo, d.hi) == (name, int(d_split), int(d_single), int(lo), int(hi))
@@ -194,3 +194,31 @@ def test_swift_fixture_file_matches_python_vectors():
     for name, _, _, _, _, expected in v.CONTROL_VECTORS:
         assert arrays[names[name]] == expected, name
     assert arrays["videoHeader"] == v.VIDEO_CHUNK_VECTOR[4]
+
+
+def test_crsf_baro_packing_matches_betaflight():
+    assert c.crsf_alt_packed(12) == 10012
+    assert c.crsf_alt_packed(-10000) == 0 and c.crsf_alt_packed(-10001) == 0     # -1000 m and below
+    assert c.crsf_alt_packed(22767) == 0x7FFF                                     # last decimetre value
+    assert c.crsf_alt_packed(22768) == 0x8000 | 2277                              # then whole metres
+    assert c.crsf_alt_packed(10 ** 7) == 0x8000 | 0x7FFE
+    for alt_dm in (-9999, -15, 0, 12, 3000, 22767, 22768, 50000):
+        p = c.crsf_baro(alt_dm, vario_cm_s=0)[3:-1]
+        assert len(p) == 3
+        got = c.crsf_baro_alt_cm(p)
+        assert abs(got - alt_dm * 10) <= (5 if alt_dm + 10000 < 0x8000 else 50) * 10
+    assert [c.crsf_vario_packed(v) for v in (0, 100, -100, 500, 10 ** 6, -(10 ** 6))] == [0, 27, -27, 69, 127, -128]
+
+
+def test_app_parameter_rows_match_the_table():
+    """The app's ParamDef rows (SettingsView.swift) carry the same ids, names, ranges, and flags as the table."""
+    src = (REPO / "ios/TopGun/TopGun/UI/SettingsView.swift").read_text()
+    rows = re.findall(r'ParamDef\(id: (\d+), name: "(\w+)", min: (-?\d+), max: (-?\d+), live: (true|false), '
+                      r'rebootNeeded: (true|false), onlyOn: (nil|\.splitFC|\.singleESP32)\)', src)
+    assert len(rows) == len(c.PARAMS)
+    for pid, name, lo, hi, live, reboot, only in rows:
+        d = c.PARAMS[int(pid)]
+        assert (d.name, d.lo, d.hi) == (name, int(lo), int(hi)), name
+        assert (live == "true") == (d.live is True), name
+        assert (reboot == "true") == (d.live == "boot"), name
+        assert {"nil": "B", ".splitFC": "S", ".singleESP32": "1"}[only] == d.target, name

@@ -83,7 +83,11 @@ namespace event_code {
 constexpr uint16_t STATE_CHANGE = 0x0001, DEGRADE_CHANGE = 0x0002, FAULT_RAISED = 0x0003, FAULT_CLEARED = 0x0004,
     SD_STATE = 0x0005, VIDEO_PROFILE = 0x0006, SESSION = 0x0007, PREARM_FAIL = 0x0008, FC_ARM_REFUSED = 0x0009,
     CAL_RESULT = 0x000A, PARAM_CHANGED = 0x000B, BATTERY = 0x000C, BOOT_INFO = 0x000D, CTRL_OVERRUN = 0x000E,
-    THR_CEILING = 0x000F;
+    THR_CEILING = 0x000F,
+    // I-25: arg0 zoom in effect (1 or 2), arg1 capture_ts_ms of the first frame at that zoom, arg2 a CamZoomResult.
+    // Sent when the zoom changes or a request fails, then every 2000 ms for 10 s. Sent for every new session, then
+    // every 2000 ms for 4 s.
+    CAM_ZOOM = 0x0010;
 }
 
 constexpr uint32_t kArmToken    = 0x41524D21u;
@@ -203,7 +207,11 @@ struct VideoControl {                 // guarded by video_ctrl_mutex
     uint8_t quality_offset;           // added to the JPEG quality number
     bool    enabled;
     uint32_t generation;              // +1 per change
+    uint8_t zoom;                     // CAM_ZOOM, 1 or 2 (I-25). 0 reads as 1.
 };
+
+// arg2 of EVENT CAM_ZOOM.
+enum class CamZoomResult : uint8_t { OK = 0, UNSUPPORTED = 1, SENSOR_ERROR = 2 };
 
 struct SessionInfo { bool bound; uint16_t session_id; PeerAddr control_peer; uint16_t video_port; uint32_t generation; };
 

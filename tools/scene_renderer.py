@@ -46,11 +46,13 @@ class Target:
 
 
 class SceneRenderer:
-    def __init__(self, width: int = 640, height: int = 480, seed: int = 7):
+    def __init__(self, width: int = 640, height: int = 480, seed: int = 7, zoom: float = 1.0):
         self.width = width
         self.height = height
-        self.fx = (width / 2) / math.tan(math.radians(HFOV_DEG / 2))
-        self.fy = (height / 2) / math.tan(math.radians(VFOV_DEG / 2))
+        # A centred crop of 1/zoom of the field at the same output size is a pinhole camera with zoom times the focal
+        # length (I-25).
+        self.fx = zoom * (width / 2) / math.tan(math.radians(HFOV_DEG / 2))
+        self.fy = zoom * (height / 2) / math.tan(math.radians(VFOV_DEG / 2))
         self._sky = self._texture(width, height, (150, 180, 215), 18, seed)
         self._ground = self._texture(width, height, (95, 120, 80), 40, seed + 1)
         self._target_tex = self._target_texture(seed + 2)

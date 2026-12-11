@@ -47,4 +47,11 @@ rxfail 2 h
 rxfail 3 a
 rxfail 4 h
 rxfail 5 h
+# I-7 barometer height (optional, split only). Betaflight 4.5 never sends the CRSF barometric altitude
+# frame 0x09, so on 4.5 this line changes nothing and the HUD shows no height. Betaflight 2025.12 and
+# newer send 0x09 (altitude, then a vertical-speed byte) in the 10 Hz telemetry schedule whenever the
+# build has the barometer option and the barometer is detected; this setting must stay OFF, which is the
+# default. Check with `status` that the barometer is detected, then Gate 1 test 6 with `stats` on the
+# XIAO console: baro frames counting up. Put foam over the sensor.
+set telemetry_disabled_altitude = OFF
 save

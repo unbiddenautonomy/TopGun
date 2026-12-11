@@ -56,3 +56,36 @@ def test_silent_after_and_failsafe_string():
     run(sim, ARMED_IDLE, 0.2, 0.5)
     assert sim.mode_string(0.9) == "!FS!" and sim.mode_code(0.9) == 4
     assert run(sim, ARMED_IDLE, 1.0, 1.5) == []
+
+
+def _rc(thr_us):
+    return c.crsf_rc_frame([1500, 1500, thr_us, 1500, 1800, 1800, 1000, 1000] + [1500] * 8)
+
+
+def baro_frames(frames):
+    return [p for t, p in frames if t == c.CRSF_TYPE_BARO]
+
+
+def test_no_baro_frames_without_the_option():
+    sim = FcSim(FcSimConfig(arm_delay_ms=0))
+    assert baro_frames(run(sim, ARMED_IDLE, 0.0, 1.0)) == []
+
+
+def test_baro_frames_at_10_hz_in_the_betaflight_2025_12_form():
+    sim = FcSim(FcSimConfig(arm_delay_ms=0, baro=True, baro_offset_m=12.3))
+    frames = baro_frames(run(sim, DISARMED, 0.0, 1.0))
+    assert 9 <= len(frames) <= 11
+    assert all(len(p) == 3 for p in frames)            # altitude u16 then vertical-speed byte
+    assert c.crsf_baro_alt_cm(frames[-1]) == 1230      # on the ground: only the offset
+
+
+def test_baro_height_follows_throttle_and_stays_above_ground():
+    sim = FcSim(FcSimConfig(arm_delay_ms=0, baro=True, baro_offset_m=5.0))
+    run(sim, _rc(1000), 0.0, 0.3)                       # arm at low throttle
+    assert sim.armed
+    climb = baro_frames(run(sim, _rc(1800), 0.3, 2.3))  # 0.8 throttle: (0.8 - 0.35) * 8 = 3.6 m/s
+    heights = [c.crsf_baro_alt_cm(p) - 500 for p in climb]
+    assert heights == sorted(heights) and 650 <= heights[-1] <= 750
+    assert int.from_bytes(climb[-1][2:3], "big", signed=True) == c.crsf_vario_packed(360) > 0
+    sink = baro_frames(run(sim, _rc(1000), 2.3, 5.0))  # 0 throttle: -2.8 m/s, stops at the ground
+    assert c.crsf_baro_alt_cm(sink[-1]) == 500 and sink[-1][2] == 0

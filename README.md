@@ -31,6 +31,13 @@ python3 tools/gen_xcodeproj.py
 
 Set your own bundle id and signing team in Xcode before running on a device; `com.example.topgun` is a placeholder.
 
+## Options built
+
+- I-7 barometer height (split target): needs Betaflight 2025.12 or newer, because 4.5 does not send the CRSF
+  barometer frame. See `docs/betaflight_cli.txt` and section 5.1 of `docs/hardware_gated_values.md`.
+- I-25 digital zoom: a 1x and 2x camera toggle in the assist panel, for OV2640, OV3660, and OV5640. The sensor
+  windows wait for Gate 3; see section 5.2 of `docs/hardware_gated_values.md`.
+
 ## Safety
 
 Nothing in this repository has flown yet. Every value marked GATE is a starting point until its gate in Section 7

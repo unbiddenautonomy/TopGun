@@ -87,8 +87,9 @@ struct TrackingOverlayView: View {
     }
 
     @ViewBuilder private func assistMarks(_ out: PlannerOutput, in rect: CGRect) -> some View {
-        // cyStar: where the planner holds the target's centre, vertically.
-        let y = rect.minY + CGFloat(out.cyStar) * rect.height
+        // cyStar: where the planner holds the target's centre, vertically. A full-field height, so at 2x it is moved
+        // into the zoomed view (I-25).
+        let y = rect.minY + CGFloat(ZoomGeometry.viewY(fullFieldY: out.cyStar, zoom: session.cameraZoom)) * rect.height
         Path { p in
             p.move(to: CGPoint(x: rect.minX, y: y))
             p.addLine(to: CGPoint(x: rect.maxX, y: y))
