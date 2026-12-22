@@ -42,11 +42,14 @@ public enum SDState: UInt8, Sendable, CaseIterable { case noSlot = 0, noCard, id
 
 public enum EventCode: UInt16, Sendable, CaseIterable {
     case stateChange = 1, degradeChange, faultRaised, faultCleared, sdState, videoProfile, session, prearmFail,
-         fcArmRefused, calResult, paramChanged, battery, bootInfo, ctrlOverrun, thrCeiling, camZoom
+         fcArmRefused, calResult, paramChanged, battery, bootInfo, ctrlOverrun, thrCeiling, camZoom, standoff
 }
 
 /// arg2 of EVENT CAM_ZOOM (I-25).
 public enum CamZoomResult: Int32, Sendable { case ok = 0, unsupported = 1, sensorError = 2 }
+
+/// arg0 of EVENT STANDOFF (I-9): what the forward rangefinder lets assisted flight do.
+public enum StandoffLevel: Int32, Sendable { case clear = 0, hold = 1, backOff = 2, fault = 3 }
 
 // Option sets. Bit positions are those of 3.1.4 and 3.1.5.
 

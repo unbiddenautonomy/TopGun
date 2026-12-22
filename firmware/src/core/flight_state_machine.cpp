@@ -464,7 +464,9 @@ void FlightStateMachine::runAutomatic() {
             if (in_.batt.land) { enter(FlightState::DISARMED_SAFE, Reason::LOW_BATT_LAND); return; }
             if (in_.degrade_level >= 4) { enter(FlightState::DISARMED_SAFE, Reason::RESOURCE_CRITICAL); return; }
             if (split && !fb.fc_armed && in_state >= T_FC_ARM_CONFIRM_MS) {
-                pushEvent(event_code::FC_ARM_REFUSED, kSevError, 1, fb.fc_mode_code, 0, 0);
+                // I-22: arg1 and arg2 carry the flight controller's own reasons, when it answered MSP_STATUS_EX.
+                pushEvent(event_code::FC_ARM_REFUSED, kSevError, 3, fb.fc_mode_code,
+                          static_cast<int32_t>(fb.fc_arming_flags), fb.fc_arming_flag_count);
                 enter(FlightState::DISARMED_SAFE, Reason::FC_ARM_REFUSED);
                 return;
             }

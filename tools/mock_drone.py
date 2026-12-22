@@ -10,6 +10,8 @@ Differences from the firmware, on purpose:
   BENCH_MODE is not reported, so arming is still possible.
 - The flight controller is an ideal angle loop over the simulated quad on both targets.
 - The hover estimate is the simulated hover command corrected for pack voltage, valid after 2000 ms of flight.
+- Scenario standoff (option I-9) reports a forward rangefinder and walks EVENT STANDOFF through every level, one
+  step every 3 s from 5 s after boot. It does not limit the simulated pitch.
 
 Usage:
   mock_drone.py --bind 0.0.0.0 --target split --video synthetic --fps 20 --battery-mv 8400 --scenario nominal
@@ -33,7 +35,11 @@ from tglp import codec as c  # noqa: E402
 from tglp.codec import CommandId, CommandResult, EventCode, FlightState as S, Reason as R  # noqa: E402
 
 SCENARIOS = ("nominal", "low_battery", "arm_refused", "busy", "version", "reboot_mid_session", "degrade_ladder",
-             "sd_states", "video_stall", "telemetry_stall")
+             "sd_states", "video_stall", "telemetry_stall", "standoff")
+
+# Scenario standoff: (StandoffLevel, forward range in mm) in turn, as the firmware reports them (I-9).
+STANDOFF_STEPS = ((c.StandoffLevel.CLEAR, 2400), (c.StandoffLevel.HOLD, 1340), (c.StandoffLevel.BACK_OFF, 870),
+                  (c.StandoffLevel.HOLD, 1150), (c.StandoffLevel.CLEAR, 1800), (c.StandoffLevel.FAULT, -1))
 
 VIDEO_PROFILES = {0: (320, 240, 12, 25), 1: (640, 480, 12, 20), 2: (800, 600, 10, 15)}   # w, h, quality, fps
 
@@ -306,6 +312,7 @@ class MockDrone:
         self.requested_profile = self.video_profile
         self.video_cap_fps = 0
         self.sd_state = c.SdState.NO_SLOT if self.cfg.scenario != "sd_states" else c.SdState.IDLE
+        self.standoff_level = c.StandoffLevel.CLEAR   # scenario standoff (I-9)
         self.frame_id = 0
         self.next_telem_ms = now_ms
         self.next_status_ms = now_ms
@@ -538,6 +545,8 @@ class MockDrone:
             caps |= c.Capability.CURRENT_SENSOR
         if self.has_baro():
             caps |= c.Capability.BARO
+        if self.cfg.scenario == "standoff":
+            caps |= c.Capability.TOF_FORWARD
         return int(caps)
 
     def has_baro(self) -> bool:
@@ -696,6 +705,8 @@ class MockDrone:
             self._event(EventCode.VIDEO_PROFILE, c.Severity.INFO, self.video_profile, self.video_cap_fps or fps, q)
             return CommandResult.OK, self.video_profile
         if cid == CommandId.SD_RECORD:
+            if m.arg0 not in (0, 1) or m.arg1 != 0:          # argument check first, as command_router.cpp does
+                return CommandResult.ERR_ARG, 0
             if self.cfg.scenario != "sd_states":
                 return CommandResult.ERR_UNSUPPORTED, int(c.SdState.NO_SLOT)
             if m.arg0 == 1:
@@ -730,6 +741,8 @@ class MockDrone:
         if cid == CommandId.SAVE_PARAMS:
             if st not in (S.DISARMED_SAFE, S.EMERGENCY_DISARMED):
                 return CommandResult.ERR_STATE, 0
+            if m.arg0 != 0 or m.arg1 != 0:
+                return CommandResult.ERR_ARG, 0
             for pid, v in self.params.items():
                 if self.saved_params.get(pid) != v:
                     self._event(EventCode.PARAM_CHANGED, c.Severity.INFO, pid, v, 1)
@@ -867,7 +880,8 @@ class MockDrone:
             elif self.degrade >= 4:
                 self._set_state(S.DISARMED_SAFE, R.RESOURCE_CRITICAL, now_ms)
             elif self.cfg.target == "split" and not self.armed_report and entry >= 1500:
-                self._event(EventCode.FC_ARM_REFUSED, c.Severity.ERROR, self.fc_mode_code)
+                # I-22: the arming-disable flags Betaflight 4.5 reports for a missing ANGLE mode (ANGLE, ARM_SWITCH).
+                self._event(EventCode.FC_ARM_REFUSED, c.Severity.ERROR, self.fc_mode_code, 0x02000100, 26)
                 self._set_state(S.DISARMED_SAFE, R.FC_ARM_REFUSED, now_ms)
             elif entry >= 5000:
                 self._set_state(S.DISARMED_SAFE, R.IDLE_TIMEOUT, now_ms)
@@ -928,6 +942,12 @@ class MockDrone:
             cycle = [c.SdState.IDLE, c.SdState.RECORDING, c.SdState.PAUSED_OVERLOAD, c.SdState.RECORDING,
                      c.SdState.ERROR, c.SdState.NO_CARD, c.SdState.IDLE]
             self._sd(cycle[int((t - 5000) // 5000) % len(cycle)], 1 if self.sd_state == c.SdState.PAUSED_OVERLOAD else 0)
+        if sc == "standoff" and t >= 5000:
+            level, mm = STANDOFF_STEPS[int((t - 5000) // 3000) % len(STANDOFF_STEPS)]
+            if level != self.standoff_level:
+                self.standoff_level = level
+                sev = c.Severity.INFO if level == c.StandoffLevel.CLEAR else c.Severity.WARNING
+                self._event(EventCode.STANDOFF, sev, int(level), mm)
 
     def _set_degrade(self, level: int, trigger: int) -> None:
         if level == self.degrade:

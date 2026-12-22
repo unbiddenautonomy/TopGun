@@ -1,0 +1,21 @@
+{
+  "name": "Gate 0 test 12, validation of 3.1.6 on the bench, props off: a late ARM, a replayed ARM, late setpoints, a foreign session",
+  "app_flags": ["APP_FOREGROUND"],
+  "steps": [
+    {"at_ms": 0, "setpoint": {"throttle_cmd": -10000, "flags": ["THR_RELATIVE"], "source": "SCRIPT_TEST"}},
+    {"at_ms": 0, "expect": {"state": "DISARMED_SAFE", "flags_set": ["LINK_OK", "CALIBRATED"]}, "within_ms": 5000},
+    {"at_ms": 5100, "command": "ARM", "age_ms": 400, "expect_result": "ERR_BUSY"},
+    {"at_ms": 5300, "expect": {"state": "DISARMED_SAFE", "flags_clear": ["MOTORS_LIVE"]}, "within_ms": 100},
+    {"at_ms": 5600, "command": "ARM", "expect_result": "OK"},
+    {"at_ms": 5700, "expect": {"state": "ARMED_IDLE"}, "within_ms": 300},
+    {"at_ms": 6100, "command": "DISARM", "expect_result": "OK"},
+    {"at_ms": 6300, "replay_command": "ARM"},
+    {"at_ms": 6600, "expect": {"state": "DISARMED_SAFE", "flags_clear": ["MOTORS_LIVE"]}, "within_ms": 100},
+    {"at_ms": 7000, "setpoint_age_ms": 400},
+    {"at_ms": 7000, "expect": {"flags_set": ["SETPOINT_STALE"]}, "within_ms": 600},
+    {"at_ms": 8000, "setpoint_age_ms": 0},
+    {"at_ms": 8000, "expect": {"flags_clear": ["SETPOINT_STALE"]}, "within_ms": 600},
+    {"at_ms": 8800, "command": "ARM", "session_offset": 1, "expect_result": "NONE"},
+    {"at_ms": 9500, "expect": {"state": "DISARMED_SAFE", "flags_clear": ["MOTORS_LIVE"]}, "within_ms": 100}
+  ]
+}

@@ -16,9 +16,14 @@ Behaviour, from the CLI block of 4.5:
   ground, and falls back to the ground when disarmed. The 0x09 frame carries height relative to the power-on
   point plus --baro-offset-m, in the 3-byte form of Betaflight 2025.12 and newer (altitude, then vertical
   speed), at 10 Hz like every frame of that Betaflight schedule. Betaflight 4.5 never sends 0x09.
+- MSP over CRSF (option I-22): a 0x7A request for MSP_STATUS_EX is answered in the next poll with 0x7B frames, as
+  Betaflight's telemetry task does. The arming-disable flags follow the simulated state: RX_FAILSAFE without RC
+  frames, THROTTLE with the throttle above min_check, the --arming-flags given (ANGLE with --refuse-arm), and
+  ARM_SWITCH while the arm switch is on and any other flag is set. --arming-flag-count picks the Betaflight table:
+  26 for 4.5, 29 for 2025.12, 30 for 2026.6.
 
 Usage: crsf_fc_sim.py --port /dev/ttyUSB0 --arm-delay-ms 100 [--refuse-arm] [--silent-after-s 30]
-                      [--baro [--baro-offset-m 0.0]]
+                      [--baro [--baro-offset-m 0.0]] [--arming-flags 0x100] [--arming-flag-count 26] [--no-msp]
 """
 
 from __future__ import annotations
@@ -33,6 +38,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from tglp import codec as c  # noqa: E402
+from tglp import msp  # noqa: E402
 
 ANGLE_LIMIT_DEG = 35.0    # set angle_limit = 35
 TAU_S = 0.12              # attitude response lag of the stand-in
@@ -50,6 +56,9 @@ class FcSimConfig:
     current_da: int = 3
     baro: bool = False       # send 0x09 frames (I-7)
     baro_offset_m: float = 0.0   # what the barometer reads on the ground, before the firmware's arming rezero
+    msp: bool = True             # answer MSP over CRSF (I-22), as Betaflight with USE_MSP_OVER_TELEMETRY does
+    arming_flags: int | None = None   # extra arming-disable flags. None: ANGLE when refuse_arm, else none
+    arming_flag_count: int = 26  # Betaflight 4.5
 
 
 class FcSim:
@@ -75,6 +84,8 @@ class FcSim:
         self.rc_frames = 0
         self.alt_m = 0.0
         self.vz_ms = 0.0
+        self.msp_out: list[bytes] = []
+        self.msp_requests = 0
 
     def feed(self, data: bytes, t: float) -> None:
         for frame_type, payload in self.parser.feed(data):
@@ -82,6 +93,25 @@ class FcSim:
                 self.channels_us = [c.crsf_ticks_to_us(x) for x in c.crsf_rc_ticks(payload)]
                 self.last_rc_t = t
                 self.rc_frames += 1
+            elif frame_type == msp.TYPE_REQUEST and self.cfg.msp:
+                req = msp.parse_request(payload)
+                if req is not None and req[2] == msp.CMD_STATUS_EX:
+                    self.msp_requests += 1
+                    data = msp.status_ex(self.arming_disable_flags(t), self.cfg.arming_flag_count)
+                    self.msp_out = msp.response_frames(msp.CMD_STATUS_EX, data, self.msp_requests & 0x0F, dest=req[0])
+
+    def arming_disable_flags(self, t: float) -> int:
+        """Betaflight's armingDisableFlags as this stand-in models them (bit numbers of 4.5 up to bit 24)."""
+        if self.armed:
+            return 0
+        flags = self.cfg.arming_flags if self.cfg.arming_flags is not None else (1 << 8 if self.cfg.refuse_arm else 0)
+        if self.failsafe(t):
+            return flags | 1 << 2                 # RX_FAILSAFE; the channels then hold their failsafe values
+        if self.channels_us[2] > 1050:
+            flags |= 1 << 7                       # THROTTLE
+        if flags and self.channels_us[4] >= 1700:
+            flags |= 1 << (self.cfg.arming_flag_count - 1)   # ARM_SWITCH, always the last flag
+        return flags
 
     def failsafe(self, t: float) -> bool:
         return self.last_rc_t is None or t - self.last_rc_t > 0.3
@@ -132,7 +162,8 @@ class FcSim:
         self._update(t)
         if self.cfg.silent_after_s is not None and t - self.t0 >= self.cfg.silent_after_s:
             return b""
-        out = b""
+        out = b"".join(self.msp_out)              # ad-hoc replies go first, as in Betaflight's processCrsf
+        self.msp_out = []
         if t >= self.next_att:
             self.next_att = t + 0.04     # 25 Hz
             # Betaflight reports nose-down pitch as positive (4.5), hence the default FC_ATT_SIGNS of 2.
@@ -161,13 +192,19 @@ def main(argv=None) -> None:
                     help="send 0x09 barometric altitude frames, as Betaflight 2025.12 or newer with a barometer does")
     ap.add_argument("--baro-offset-m", type=float, default=0.0,
                     help="barometer reading on the ground; the firmware rezeros it at arming")
+    ap.add_argument("--arming-flags", type=lambda v: int(v, 0),
+                    help="arming-disable flags to report, for example 0x100 (ANGLE); see tglp/msp.py")
+    ap.add_argument("--arming-flag-count", type=int, choices=sorted(msp.ARMING_DISABLE_NAMES), default=26,
+                    help="26: Betaflight 4.5, 29: 2025.12, 30: 2026.6")
+    ap.add_argument("--no-msp", action="store_true", help="ignore MSP requests, as a build without MSP over telemetry")
     args = ap.parse_args(argv)
     import serial   # pyserial, imported here so the tests run without a port
 
     port = serial.Serial(args.port, c.CRSF_BAUD, timeout=0)
     t0 = time.monotonic()
     sim = FcSim(FcSimConfig(args.arm_delay_ms, args.refuse_arm, args.silent_after_s,
-                            baro=args.baro, baro_offset_m=args.baro_offset_m), 0.0)
+                            baro=args.baro, baro_offset_m=args.baro_offset_m, msp=not args.no_msp,
+                            arming_flags=args.arming_flags, arming_flag_count=args.arming_flag_count), 0.0)
     last_print = 0.0
     try:
         while True:
@@ -182,7 +219,8 @@ def main(argv=None) -> None:
                 last_print = t
                 print(f"t={t:.0f}s rc={sim.rc_frames} crc_err={sim.parser.crc_errors} armed={sim.armed} "
                       f"mode={sim.mode_string(t)} ch={sim.channels_us[:8]}"
-                      + (f" alt={sim.alt_m:.1f}m" if args.baro else ""), flush=True)
+                      + (f" alt={sim.alt_m:.1f}m" if args.baro else "")
+                      + (f" msp={sim.msp_requests}" if sim.cfg.msp else ""), flush=True)
             time.sleep(0.002)
     except KeyboardInterrupt:
         pass

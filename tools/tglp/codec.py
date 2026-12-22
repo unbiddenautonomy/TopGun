@@ -157,6 +157,15 @@ class EventCode(enum.IntEnum):
     CTRL_OVERRUN = 0x000E
     THR_CEILING = 0x000F
     CAM_ZOOM = 0x0010        # I-25: arg0 zoom in effect, arg1 capture_ts_ms of its first frame, arg2 CamZoomResult
+    STANDOFF = 0x0011        # I-9: arg0 StandoffLevel, arg1 forward range in mm (-1 without a reading)
+
+
+class StandoffLevel(enum.IntEnum):
+    """I-9: what the forward rangefinder lets assisted flight do (arg0 of EVENT STANDOFF)."""
+    CLEAR = 0        # 1.5 m or more ahead: no limit
+    HOLD = 1         # under 1.5 m: no forward pitch
+    BACK_OFF = 2     # under 1.0 m: a small backward pitch
+    FAULT = 3        # no fresh reading: treated as HOLD
 
 
 class CamZoomResult(enum.IntEnum):
@@ -855,4 +864,6 @@ PARAMS: dict[int, ParamDef] = {p.pid: p for p in [
     _p(39, "LEVEL_TRIM_ROLL", 0, -500, 500, "1", False),
     _p(40, "LEVEL_TRIM_PITCH", 0, -500, 500, "1", False),
     _p(41, "CAM_ZOOM", 1, 1, 2, "B", True),
+    _p(42, "FC_MSP_STATUS", 1, 0, 1, "S", True),
+    _p(43, "TOF_STANDOFF", 1, 0, 1, "S", True),
 ]}

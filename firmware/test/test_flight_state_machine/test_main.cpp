@@ -75,9 +75,10 @@ struct World {
         TEST_ASSERT_EQUAL(FlightState::MANUAL_FLIGHT, fsm.state());
         in.sp.throttle = 0.0f;
     }
-    bool hasEvent(uint16_t code) const {
-        for (uint8_t i = 0; i < out.event_count; ++i) if (out.events[i].code == code) return true;
-        return false;
+    bool hasEvent(uint16_t code) const { return event(code) != nullptr; }
+    const EventRecord* event(uint16_t code) const {
+        for (uint8_t i = 0; i < out.event_count; ++i) if (out.events[i].code == code) return &out.events[i];
+        return nullptr;
     }
 };
 
@@ -313,12 +314,29 @@ void test_t6_each_reason() {
         w.toArmed();
         w.in.fb.fc_armed = false;
         w.in.fb.fc_mode_code = 1;
+        w.in.fb.fc_arming_flags = (1u << 8) | (1u << 25);   // I-22: ANGLE and ARM_SWITCH, Betaflight 4.5
+        w.in.fb.fc_arming_flag_count = 26;
         w.ticks(149);
         TEST_ASSERT_EQUAL(FlightState::ARMED_IDLE, w.fsm.state());
         w.tick();
         TEST_ASSERT_EQUAL(FlightState::DISARMED_SAFE, w.fsm.state());
         TEST_ASSERT_EQUAL(Reason::FC_ARM_REFUSED, w.out.last_reason);
-        TEST_ASSERT_TRUE(w.hasEvent(event_code::FC_ARM_REFUSED));
+        const EventRecord* e = w.event(event_code::FC_ARM_REFUSED);
+        TEST_ASSERT_NOT_NULL(e);
+        TEST_ASSERT_EQUAL_UINT8(3, e->arg_count);
+        TEST_ASSERT_EQUAL_INT32(1, e->arg[0]);
+        TEST_ASSERT_EQUAL_INT32(static_cast<int32_t>((1u << 8) | (1u << 25)), e->arg[1]);
+        TEST_ASSERT_EQUAL_INT32(26, e->arg[2]);
+    }
+    {
+        World w(TargetType::SPLIT_FC);                        // no MSP reply: the flags read as unknown
+        w.toArmed();
+        w.in.fb.fc_armed = false;
+        w.ticks(150);
+        const EventRecord* e = w.event(event_code::FC_ARM_REFUSED);
+        TEST_ASSERT_NOT_NULL(e);
+        TEST_ASSERT_EQUAL_INT32(0, e->arg[1]);
+        TEST_ASSERT_EQUAL_INT32(0, e->arg[2]);
     }
     {
         World w(TargetType::SPLIT_FC);

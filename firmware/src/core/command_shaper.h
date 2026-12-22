@@ -1,6 +1,7 @@
 #pragma once
 // Command shaping and hover estimate (blueprint 4.3 and 5.5).
 #include <cstdint>
+#include "forward_standoff.h"
 #include "tg_types.h"
 
 namespace tg {
@@ -20,6 +21,7 @@ struct ShaperInput {
     float       thr_ceiling;          // min(THR_CEIL, sag-aware ceiling), 0..1
     float       fs_descend_k;         // k(t) of 3.3.5. 1.0 outside the descend phase.
     bool        fs_pilot_lateral;     // descend phase: a fresh pilot-source setpoint may steer
+    StandoffLevel standoff;           // I-9 forward range limit, CLEAR without the sensor or with param 43 at 0
 };
 
 struct ShaperOutput {
@@ -27,6 +29,7 @@ struct ShaperOutput {
     float thr_pre_tilt;               // thr before step 6, input of HoverEstimator
     bool  assist_limits;              // status flag ASSIST_LIMITS_ACTIVE
     bool  substituted_hold;           // step 1 replaced the setpoint
+    bool  standoff_limited;           // I-9 changed the pitch of an assisted setpoint
 };
 
 // Fixed rate limits of the table in 4.3, SI units.

@@ -21,6 +21,10 @@
          <BuildableReference BuildableIdentifier = "primary" BlueprintIdentifier = "ACC9652797AB670E77D9DAEA" BuildableName = "TopGun.app" BlueprintName = "TopGun" ReferencedContainer = "container:TopGun.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
+      <CommandLineArguments>
+         <CommandLineArgument argument = "-TGDroneHost 192.168.1.20" isEnabled = "NO">
+         </CommandLineArgument>
+      </CommandLineArguments>
    </LaunchAction>
    <ProfileAction buildConfiguration = "Release" shouldUseLaunchSchemeArgsEnv = "YES" savedToolIdentifier = "" useCustomWorkingDirectory = "NO" debugDocumentVersioning = "YES">
       <BuildableProductRunnable runnableDebuggingMode = "0">

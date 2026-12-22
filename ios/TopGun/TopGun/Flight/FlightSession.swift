@@ -32,6 +32,7 @@ enum Banner: Equatable, Sendable {
     @Published private(set) var prearm: PrearmFlags = []
     @Published private(set) var faults: FaultFlags = []
     @Published private(set) var heightBand: HeightBand?        // nil without barometer frames (I-7)
+    @Published private(set) var standoff: StandoffLevel?       // nil until the drone reports a forward rangefinder (I-9)
     // Camera zoom (I-25), from EVENT CAM_ZOOM. Unavailable until the drone reports a camera with a 2x window.
     @Published private(set) var cameraZoom = 1.0
     @Published private(set) var zoomAvailable = false
@@ -161,7 +162,7 @@ enum Banner: Equatable, Sendable {
             if let previous = lastBootID, previous != info.bootID {
                 // A new drone run: every drone-derived property resets.
                 telemetry = nil; status = nil; flightState = nil; prearm = []; faults = []
-                heightMonitor = HeightCeilingMonitor(); heightBand = nil
+                heightMonitor = HeightCeilingMonitor(); heightBand = nil; standoff = nil
                 // A new drone clock: the zoom switches recorded so far no longer apply. The drone reports its zoom
                 // at once for the new session and twice more within 4 s, so a report handled before this reset
                 // comes again (I-25).
@@ -244,7 +245,16 @@ enum Banner: Equatable, Sendable {
             guard handleCamZoom(e) else { return }
         }
         await env.log.append(e, atNs: MonotonicClock.nowNs())
-        if e.code == .battery { Haptics.warning() }
+        switch e.code {
+        case .battery: Haptics.warning()
+        case .fcArmRefused: showNotice(DroneEventText.armRefused(e))        // 6.9, with the reasons of I-22
+        case .calResult: if let text = DroneEventText.calibrationFailed(e) { showNotice(text) }
+        case .standoff:                                                       // I-9
+            standoff = StandoffLevel(rawValue: e.arg0)
+            // The strip always shows the limit; the banner only while assist flies, when the limit acts.
+            if assistPhase.isActive, let text = DroneEventText.standoff(e) { showNotice(text) }
+        default: break
+        }
         events = await env.log.recent(50)
     }
 

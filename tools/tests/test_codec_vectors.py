@@ -145,14 +145,14 @@ def test_seq_newer_wraps():
 
 def test_parameter_table_matches_firmware_defaults():
     p = c.PARAMS
-    assert len(p) == 41 and sorted(p) == list(range(1, 42))
+    assert len(p) == 43 and sorted(p) == list(range(1, 44))
     assert p[8].default("split") == 2300 and p[8].default("single") == 2600
     assert p[17].valid(16000) and not p[17].valid(15000)
     assert p[38].applies_to("split") and not p[38].applies_to("single")
     # The firmware ParamStore table carries the same names, defaults, and ranges.
     src = (REPO / "firmware/src/core/param_store.cpp").read_text()
     rows = re.findall(r'\{(\d+), "(\w+)", (-?\d+), (-?\d+), (-?\d+), (-?\d+),', src)
-    assert len(rows) == 41
+    assert len(rows) == 43
     for pid, name, d_split, d_single, lo, hi in rows:
         d = p[int(pid)]
         assert (d.name, d.default_split, d.default_single, d.lo, d.hi) == (name, int(d_split), int(d_single), int(lo), int(hi))
@@ -222,3 +222,15 @@ def test_app_parameter_rows_match_the_table():
         assert (live == "true") == (d.live is True), name
         assert (reboot == "true") == (d.live == "boot"), name
         assert {"nil": "B", ".splitFC": "S", ".singleESP32": "1"}[only] == d.target, name
+
+
+def test_event_codes_match_firmware_and_app():
+    """Event codes agree in core/tg_types.h, tglp/codec.py, and TopGunKit's EventCode (consecutive from 1)."""
+    fw = dict((n, int(v, 16)) for n, v in re.findall(
+        r"(\w+) = (0x[0-9A-Fa-f]{4})", (REPO / "firmware/src/core/tg_types.h").read_text().split("namespace event_code")[1].split("}")[0]))
+    assert fw == {e.name: int(e) for e in c.EventCode}
+    swift = (REPO / "ios/TopGunKit/Sources/TopGunKit/Protocol/Enums.swift").read_text()
+    body = re.search(r"enum EventCode: UInt16, Sendable, CaseIterable \{\s*case (.*?)\n\}", swift, re.S).group(1)
+    names = [n.strip().split(" ")[0] for n in body.replace("\n", " ").split(",")]
+    assert "case stateChange = 1," in swift and len(names) == len(c.EventCode)
+    assert [n.lower() for n in names] == [e.name.replace("_", "").lower() for e in sorted(c.EventCode)]

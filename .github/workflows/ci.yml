@@ -21,7 +21,7 @@ jobs:
       - if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
         run: cd firmware && pio test -e native
       - if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
-        run: cd firmware && pio run -e split_fc -e split_fc_sd -e single_esp32
+        run: cd firmware && pio run -e split_fc -e split_fc_sd -e split_fc_full -e single_esp32
       - if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
         run: swift test --package-path ios/TopGunKit
       - if: ${{ !cancelled() && steps.deps.outcome == 'success' }}

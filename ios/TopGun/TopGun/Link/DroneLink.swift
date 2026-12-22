@@ -270,7 +270,7 @@ actor DroneLink {
         params.requiredInterfaceType = .wifi
         params.prohibitedInterfaceTypes = [.cellular]
         params.serviceClass = .interactiveVoice
-        let endpoint = NWEndpoint.hostPort(host: NWEndpoint.Host(TGLP.droneAddress),
+        let endpoint = NWEndpoint.hostPort(host: NWEndpoint.Host(DroneEndpoint.host),
                                            port: NWEndpoint.Port(rawValue: TGLP.controlPort)!)
         let c = NWConnection(to: endpoint, using: params)
         connection = c

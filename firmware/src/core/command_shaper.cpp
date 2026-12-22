@@ -74,6 +74,17 @@ ShaperOutput CommandShaper::step(const ShaperInput& in, float dt_s) {
     const float yaw_max = assist ? limits_.yaw_rate_max_assist_rad_s : limits_.yaw_rate_max_manual_rad_s;
     const ShaperRates& rates = assist ? kAssistRates : kManualRates;
 
+    // I-9: the forward stand-off, in assisted flight only (Assist, its planner, and gestures). Failsafe keeps the
+    // rules of 3.3.5. It acts before the joint clamp, so the 3 degrees back stay within TILT_MAX_ASSIST.
+    const bool assisted_flight = !in_failsafe && (in.state == FlightState::ASSISTED_TRACKING ||
+                                                  in.sp.source == SetpointSource::ASSIST_PLANNER ||
+                                                  in.sp.source == SetpointSource::GESTURE);
+    if (assisted_flight && in.standoff != StandoffLevel::CLEAR) {
+        const float limited = ForwardStandoff::limitPitch(in.standoff, pitch);
+        out.standoff_limited = limited != pitch;
+        pitch = limited;
+    }
+
     // Step 3: joint tilt clamp and yaw-rate clamp.
     const float mag = std::sqrt(roll * roll + pitch * pitch);
     if (mag > tilt_max && mag > 0.0f) {

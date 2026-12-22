@@ -6,7 +6,7 @@ import UIKit
 /// time, link indicator, frame rate and frame age, altitude when the drone reports it, recording, microSD, phone battery.
 /// The drone sends altitude only once barometer frames arrive (I-7), which can be after HELLO_ACK told the app its
 /// capabilities, so the strip goes by the telemetry field and not by the BARO bit. Height turns orange from 25 m and
-/// red at the 30 m ceiling.
+/// red at the 30 m ceiling. With a forward rangefinder (I-9) the strip names the stand-off limit while one applies.
 struct TelemetryStripView: View {
     @EnvironmentObject private var session: FlightSession
     @EnvironmentObject private var sdCard: SDCardRemote
@@ -24,6 +24,9 @@ struct TelemetryStripView: View {
                     if let alt = t.altitudeM {
                         item(String(format: "%.1f m", alt), system: "arrow.up.and.down", color: heightColor)
                     }
+                }
+                if let text = Self.standoffText(session.standoff) {
+                    item(text, system: "arrow.forward.to.line", color: session.standoff == .backOff ? .red : .orange)
                 }
                 if let start = session.flightStartedAtNs {
                     item(Self.duration(Double(MonotonicClock.nowNs() &- start) / 1e9), system: "timer")
@@ -64,6 +67,15 @@ struct TelemetryStripView: View {
         case .armedIdle?: return .yellow
         case .failsafeHoldOrDescend?, .emergencyDisarmed?: return .red
         default: return .white
+        }
+    }
+
+    static func standoffText(_ level: StandoffLevel?) -> String? {
+        switch level {
+        case .hold?: return "Obstacle ahead"
+        case .backOff?: return "Backing off"
+        case .fault?: return "Range sensor fault"
+        case .clear?, nil: return nil
         }
     }
 

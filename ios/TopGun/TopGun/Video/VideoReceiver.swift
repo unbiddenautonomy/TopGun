@@ -35,7 +35,7 @@ final class VideoReceiver: @unchecked Sendable {
                 params.requiredInterfaceType = .wifi
                 params.prohibitedInterfaceTypes = [.cellular]
                 params.serviceClass = .interactiveVideo
-                let endpoint = NWEndpoint.hostPort(host: NWEndpoint.Host(TGLP.droneAddress),
+                let endpoint = NWEndpoint.hostPort(host: NWEndpoint.Host(DroneEndpoint.host),
                                                    port: NWEndpoint.Port(rawValue: TGLP.videoPort)!)
                 let c = NWConnection(to: endpoint, using: params)
                 let resumed = OSAllocatedUnfairLock(initialState: false)

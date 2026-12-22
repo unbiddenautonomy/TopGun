@@ -1,0 +1,24 @@
+{
+  "name": "Gate 0 test 12, the command table of 3.1.5 on the bench, props off: argument, token and state errors, then arm and disarm",
+  "app_flags": ["APP_FOREGROUND"],
+  "steps": [
+    {"at_ms": 0, "setpoint": {"throttle_cmd": -10000, "flags": ["THR_RELATIVE"], "source": "SCRIPT_TEST"}},
+    {"at_ms": 0, "expect": {"state": "DISARMED_SAFE", "flags_set": ["LINK_OK", "CALIBRATED"]}, "within_ms": 5000},
+    {"at_ms": 5100, "command": "GET_PARAM", "arg0": 5, "expect_result": "OK"},
+    {"at_ms": 5200, "command": "GET_PARAM", "arg0": 0, "expect_result": "ERR_ARG"},
+    {"at_ms": 5300, "command": "SET_PARAM", "arg0": 5, "arg1": 99999, "expect_result": "ERR_ARG"},
+    {"at_ms": 5400, "command": "SET_VIDEO_PROFILE", "arg0": 3, "expect_result": "ERR_ARG"},
+    {"at_ms": 5500, "command": "SET_MODE", "arg0": 2, "expect_result": "ERR_ARG"},
+    {"at_ms": 5600, "command": "CALIBRATE", "arg0": 3, "expect_result": "ERR_ARG"},
+    {"at_ms": 5700, "command": "SD_RECORD", "arg0": 2, "expect_result": "ERR_ARG"},
+    {"at_ms": 5800, "command": "SAVE_PARAMS", "arg0": 1, "expect_result": "ERR_ARG"},
+    {"at_ms": 5900, "command": "RESUME", "expect_result": "ERR_STATE"},
+    {"at_ms": 6000, "command": "LAND", "expect_result": "OK"},
+    {"at_ms": 6100, "command": "ARM", "arg0": 0, "expect_result": "ERR_TOKEN"},
+    {"at_ms": 6200, "command": "REBOOT", "arg0": 0, "expect_result": "ERR_TOKEN"},
+    {"at_ms": 6300, "command": "ARM", "expect_result": "OK"},
+    {"at_ms": 6400, "expect": {"state": "ARMED_IDLE", "flags_set": ["MOTORS_LIVE"]}, "within_ms": 300},
+    {"at_ms": 6800, "command": "DISARM", "expect_result": "OK"},
+    {"at_ms": 6900, "expect": {"state": "DISARMED_SAFE", "last_reason": "CMD_DISARM"}, "within_ms": 300}
+  ]
+}

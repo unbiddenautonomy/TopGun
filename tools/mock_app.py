@@ -23,6 +23,17 @@ A "setpoint" step updates the fields of the setpoint being streamed. "command" t
 "arg0" and "arg1"; ARM and REBOOT get their tokens by default. An "expect" step passes when one telemetry
 packet in [at_ms, at_ms + within_ms] matches every listed field. Exit code 0 when every assertion passed.
 
+Steps for the validation rules of 3.1.6 (Gate 0 test 12, tools/scripts/stale_packets.json):
+  {"setpoint_age_ms": 400}                   stamp every following setpoint 400 ms in the past; 0 stops it
+  {"command": "ARM", "age_ms": 400, ...}     stamp this command (and its retries) 400 ms in the past
+  {"command": "ARM", "session_offset": 1}    send it with a session_id that is not the bound one
+  {"replay": "COMMAND"}                      re-send the last COMMAND datagram byte for byte: same seq, so the
+                                             drone must drop it. Any message type name of 3.1 works.
+  {"replay_command": "ARM"}                  re-send the first datagram of the last ARM command, byte for byte
+  {"rehello": true, "expect_session": "same"}  forget the session and HELLO again with the same nonce; the drone
+                                             must re-bind the same session_id ("new" expects a different one)
+"expect_result": "NONE" passes when no ack arrives within 500 ms: what a dropped datagram looks like.
+
 Ready-made scripts live in tools/scripts/. Usage: mock_app.py --drone 192.168.4.1 --script tools/scripts/bench_smoke.json
 """
 
@@ -60,6 +71,8 @@ class PendingCommand:
     last_tx_ms: int
     step: dict | None = None
     ack: c.CommandAck | None = None
+    age_ms: int = 0                 # header time stamp this far in the past (a stale command)
+    session_offset: int = 0         # added to the bound session_id (a foreign session)
 
 
 class AppClient:
@@ -94,20 +107,35 @@ class AppClient:
         self.frames: list[bytes] = []
         self.codec_errors = 0
         self.boot_ids: list[int] = []
+        self.setpoint_age_ms = 0        # setpoints are stamped this far in the past
+        self.last_sent: dict[int, bytes] = {}
+        self.last_cmd_datagram: dict[int, bytes] = {}
+        self.session_history: list[int] = []
 
     def _next(self, t: c.MsgType) -> int:
         s = self.seq[t]
         self.seq[t] = (s + 1) & 0xFFFF
         return s
 
-    def _encode(self, msg: c.Message, now_ms: int) -> bytes:
-        return c.encode(msg, self.session_id or 0, self._next(msg.TYPE), now_ms)
+    def _encode(self, msg: c.Message, now_ms: int, age_ms: int = 0, session_offset: int = 0) -> bytes:
+        sid = ((self.session_id or 0) + session_offset) & 0xFFFF
+        data = c.encode(msg, sid, self._next(msg.TYPE), (now_ms - age_ms) & 0xFFFFFFFF)
+        self.last_sent[int(msg.TYPE)] = data
+        return data
 
-    def command(self, cmd_id: int, arg0: int = 0, arg1: int = 0, now_ms: int = 0, step: dict | None = None) -> bytes:
+    def command(self, cmd_id: int, arg0: int = 0, arg1: int = 0, now_ms: int = 0, step: dict | None = None,
+                age_ms: int = 0, session_offset: int = 0) -> bytes:
         self.cmd_seq = (self.cmd_seq + 1) & 0xFFFF
         cmd = c.Command(cmd_id=cmd_id, cmd_seq=self.cmd_seq, arg0=arg0, arg1=arg1)
-        self.pending[self.cmd_seq] = PendingCommand(cmd, now_ms, now_ms, step)
-        return self._encode(cmd, now_ms)
+        self.pending[self.cmd_seq] = PendingCommand(cmd, now_ms, now_ms, step, age_ms=age_ms,
+                                                    session_offset=session_offset)
+        data = self._encode(cmd, now_ms, age_ms, session_offset)
+        self.last_cmd_datagram[int(cmd_id)] = data
+        return data
+
+    def replay(self, msg_type: int) -> bytes | None:
+        """The last datagram of this type, unchanged. A drone that follows 3.1.6 drops it as an old sequence."""
+        return self.last_sent.get(int(msg_type))
 
     def tick(self, now_ms: int) -> list[bytes]:
         out = []
@@ -124,11 +152,11 @@ class AppClient:
             out.append(self._encode(c.Heartbeat(rtt_ms=self.rtt_ms, app_flags=self.app_flags, phone_batt_pct=80), now_ms))
         if self.streaming and now_ms >= self.next_sp_ms:
             self.next_sp_ms = max(self.next_sp_ms + 20, now_ms - 20)
-            out.append(self._encode(self.setpoint, now_ms))
+            out.append(self._encode(self.setpoint, now_ms, self.setpoint_age_ms))
         for p in self.pending.values():
             if p.ack is None and now_ms - p.last_tx_ms >= 50 and now_ms - p.first_tx_ms < 500:
                 p.last_tx_ms = now_ms
-                out.append(c.encode(p.cmd, self.session_id, self._next(c.MsgType.COMMAND), now_ms))
+                out.append(self._encode(p.cmd, now_ms, p.age_ms, p.session_offset))
         return out
 
     def on_control(self, data: bytes, now_ms: int) -> None:
@@ -146,6 +174,7 @@ class AppClient:
                     self.rx_last_seq.clear()
                 self.boot_ids.append(msg.boot_id)
                 self.session_id = msg.session_id
+                self.session_history.append(msg.session_id)
                 self.rx_last_seq.clear()
             return
         if self.session_id is None or header.session_id != self.session_id:
@@ -231,6 +260,7 @@ class ScriptRunner:
     done_steps: int = 0
     expectations: list[Expectation] = field(default_factory=list)
     failures: list[str] = field(default_factory=list)
+    rehello: tuple | None = None
 
     def __post_init__(self) -> None:
         self.steps = sorted(self.script["steps"], key=lambda s: s.get("at_ms", 0))
@@ -240,8 +270,21 @@ class ScriptRunner:
     def step(self, now_ms: int) -> list[bytes]:
         cl = self.client
         out = cl.tick(now_ms)
+        if self.rehello is not None and self.t0_ms is not None and now_ms - self.t0_ms > self.duration_ms:
+            self.failures.append(f"at {self.rehello[0].get('at_ms')} ms: no HELLO_ACK OK after the re-HELLO")
+            self.rehello = None
         if cl.session_id is None:
             return out
+        if self.rehello is not None:
+            s, count_before, old_id = self.rehello
+            if len(cl.session_history) > count_before:
+                self.rehello = None
+                want = s.get("expect_session")
+                if want == "same" and cl.session_id != old_id:
+                    self.failures.append(f"at {s.get('at_ms')} ms: re-HELLO bound session {cl.session_id}, "
+                                         f"expected the same session {old_id}")
+                if want == "new" and cl.session_id == old_id:
+                    self.failures.append(f"at {s.get('at_ms')} ms: re-HELLO kept session {old_id}, expected a new one")
         if self.t0_ms is None:
             self.t0_ms = now_ms
             cl.streaming = True
@@ -261,12 +304,31 @@ class ScriptRunner:
                 cl.streaming = False
             if "app_flags" in s:
                 cl.app_flags = _flag_value(c.AppFlag, s["app_flags"])
+            if "setpoint_age_ms" in s:
+                cl.setpoint_age_ms = int(s["setpoint_age_ms"])
+            if "replay" in s:
+                data = cl.replay(_enum_value(c.MsgType, s["replay"]))
+                if data is None:
+                    self.failures.append(f"at {s.get('at_ms')} ms: nothing of type {s['replay']} was sent yet")
+                else:
+                    out.append(data)
+            if "replay_command" in s:
+                data = cl.last_cmd_datagram.get(_enum_value(c.CommandId, s["replay_command"]))
+                if data is None:
+                    self.failures.append(f"at {s.get('at_ms')} ms: no {s['replay_command']} was sent yet")
+                else:
+                    out.append(data)
+            if s.get("rehello"):
+                self.rehello = (s, len(cl.session_history), cl.session_id)
+                cl.lose_session()
+                return out
             if "command" in s:
                 cid = _enum_value(c.CommandId, s["command"])
                 default0 = c.ARM_TOKEN if cid == c.CommandId.ARM else c.REBOOT_TOKEN if cid == c.CommandId.REBOOT else 0
                 arg0 = s.get("arg0", default0)
                 arg0 = arg0 - (1 << 32) if arg0 >= 1 << 31 else arg0
-                out.append(cl.command(cid, arg0, s.get("arg1", 0), now_ms, s))
+                out.append(cl.command(cid, arg0, s.get("arg1", 0), now_ms, s, age_ms=int(s.get("age_ms", 0)),
+                                      session_offset=int(s.get("session_offset", 0))))
             if "expect" in s:
                 self.expectations.append(Expectation(s, now_ms, now_ms + s.get("within_ms", 1000)))
         for e in self.expectations:
@@ -283,6 +345,14 @@ class ScriptRunner:
         for p in cl.pending.values():
             s = p.step
             if s is None or "expect_result" not in s or s.get("_checked"):
+                continue
+            if s["expect_result"] == "NONE":
+                if p.ack is not None:
+                    s["_checked"] = True
+                    self.failures.append(f"{s['command']} at {s.get('at_ms')} ms: expected no ack (dropped), got "
+                                         f"{c.CommandResult(p.ack.result).name}")
+                elif now_ms - p.first_tx_ms > 500:
+                    s["_checked"] = True
                 continue
             want = _enum_value(c.CommandResult, s["expect_result"])
             if p.ack is not None:
