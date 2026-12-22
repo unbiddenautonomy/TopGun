@@ -54,4 +54,13 @@ rxfail 5 h
 # default. Check with `status` that the barometer is detected, then Gate 1 test 6 with `stats` on the
 # XIAO console: baro frames counting up. Put foam over the sensor.
 set telemetry_disabled_altitude = OFF
+# I-22 arming-disable reasons (split only, param 42 FC_MSP_STATUS, on by default). While the flight controller
+# reports disarmed, the XIAO sends an MSP_STATUS_EX request (CRSF frame 0x7A, 9 bytes) right after an RC frame
+# every 500 ms and reads the reply (0x7B) for the arming-disable flags. Betaflight answers MSP over CRSF when the
+# build has USE_MSP_OVER_TELEMETRY, which F4 targets with 1 MB of flash include, and telemetry is on (feature
+# TELEMETRY above). No CLI setting is needed. Nothing is ever written to the flight controller this way. Check
+# at Gate 1 test 6 with `stats` on the XIAO console: the fb line shows fc_arm=<flags>/<count>, for example
+# fc_arm=0x02000100/26 for ANGLE and ARM_SWITCH on 4.5 (the count is 29 on 2025.12 and 30 on 2026.6).
+# fc_arm=0x00000000/0 means no reply: the build lacks MSP over telemetry, and the HUD then names only the
+# flight-mode code when arming is refused. Set param 42 to 0 to stop the requests.
 save

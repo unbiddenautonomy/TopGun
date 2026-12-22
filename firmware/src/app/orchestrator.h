@@ -26,6 +26,7 @@
 #include "hal/common/wifi_link_manager.h"
 #if defined(TARGET_SPLIT_FC)
 #include "hal/split_fc/split_fc_serial_output.h"
+#include "hal/split_fc/tof_vl53l1x.h"
 #else
 #include "hal/single_esp32/icm42688.h"
 #include "hal/single_esp32/single_esp32_dshot_output.h"
@@ -65,6 +66,10 @@ private:
 #endif
 #if TG_FEATURE_SD
     static void sdTask(void* self);                 // SdRecorder::taskLoop()
+#endif
+#if TG_FEATURE_TOF
+    static void tofTask(void* self);                // TofVl53l1x::taskLoop()
+    StandoffLevel updateStandoff(uint32_t now_ms);  // tg_state step 9b (I-9)
 #endif
     void netRxIteration();
     void stateTick(uint32_t now_ms);
@@ -107,6 +112,12 @@ private:
 #endif
 #if TG_FEATURE_SD
     SdRecorder sd_;
+#endif
+#if TG_FEATURE_TOF
+    TofVl53l1x tof_;
+    // tg_state only
+    ForwardStandoff standoff_; uint32_t tof_seq_seen_ = 0, tof_begin_ms_ = 0;
+    StandoffLevel standoff_reported_ = StandoffLevel::CLEAR; bool standoff_resend_ = false;
 #endif
     // tg_state only
     RxCommand pending_[4]{}; uint8_t pending_count_ = 0; ShaperOutput last_shaper_{}; uint32_t param_generation_ = 0;

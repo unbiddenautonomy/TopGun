@@ -17,6 +17,10 @@ constexpr uint32_t kNominalPeriodUs = 10000;
 constexpr uint8_t  kTxFailsForFault = 3;
 constexpr uint8_t  kCalFrames = 10;                         // boot rule of 3.3.3: 10 valid frames within 3000 ms
 constexpr uint32_t kCalFrameWindowMs = 3000;
+// I-22. Requests go out only while the flight controller reports disarmed, so no MSP byte shares the UART with RC
+// frames in flight. A reply older than kMspStaleMs no longer counts.
+constexpr uint32_t kMspPeriodMs = 500;
+constexpr uint32_t kMspStaleMs = 2000;
 
 uart_port_t port(int n) { return static_cast<uart_port_t>(n); }
 }  // namespace
@@ -107,9 +111,22 @@ void SplitFcSerialOutput::write(const OutputCommand& cmd) {
     buildChannels(cmd, gate, ch);
     if (sendFrame(ch)) {
         tx_fail_streak_ = 0;
+        maybeRequestFcStatus(now_ms);     // right behind an RC frame, never in place of one
     } else if (++tx_fail_streak_ >= kTxFailsForFault) {
         motor_out_fault_.store(true);     // latched until reboot
     }
+}
+
+void SplitFcSerialOutput::maybeRequestFcStatus(uint32_t now_ms) {
+    if (params_.value(ParamId::FC_MSP_STATUS) == 0 || fc_armed_pub_.load() || frames_total_.load() == 0) return;
+    if (static_cast<int32_t>(now_ms - msp_next_ms_) < 0) return;
+    size_t free_bytes = 0;
+    if (uart_get_tx_buffer_free_size(port(cfg_.uart_num), &free_bytes) != ESP_OK ||
+        free_bytes < CrsfCodec::kRcFrameLen + msp::kRequestFrameLen)
+        return;                           // keep room for the next RC frame
+    uint8_t f[msp::kRequestFrameLen];
+    encodeMspRequest(msp::kCmdStatusEx, msp_seq_++, f);
+    if (uart_write_bytes(port(cfg_.uart_num), f, sizeof f) == static_cast<int>(sizeof f)) msp_next_ms_ = now_ms + kMspPeriodMs;
 }
 
 void SplitFcSerialOutput::forceStop() {
@@ -146,6 +163,10 @@ bool SplitFcSerialOutput::readFeedback(VehicleFeedback& out) {
     out.cal_kind = static_cast<CalKind>(cal_kind_.load());
     out.cal_status = static_cast<CalStatus>(cal_status_.load());
     out.cal_fail_detail = cal_fail_detail_.load();
+    const uint8_t count = arming_count_.load();
+    const bool fresh = count != 0 && static_cast<uint32_t>(now - arming_rx_ms_.load()) <= kMspStaleMs;
+    out.fc_arming_flags = fresh ? arming_flags_.load() : 0;
+    out.fc_arming_flag_count = fresh ? count : 0;
     return have;
 }
 
@@ -195,6 +216,17 @@ void SplitFcSerialOutput::evaluateCalibration(uint32_t now) {
 }
 
 void SplitFcSerialOutput::handleFrame(uint8_t type, const uint8_t* p, uint8_t len, uint32_t now) {
+    if (type == msp::kCrsfTypeResponse) {   // I-22. Not telemetry: it does not count for health or calibration.
+        const MspResponseAssembler::Response* r = nullptr;
+        FcArmingStatus st{};
+        if (msp_rx_.feed(p, len, r) && r->cmd == msp::kCmdStatusEx && !r->error &&
+            decodeStatusEx(r->data, r->len, st) == Status::OK) {
+            arming_flags_.store(st.disable_flags);
+            arming_rx_ms_.store(now);
+            arming_count_.store(st.flag_count);   // last: readFeedback checks it first
+        }
+        return;
+    }
     bool valid = false;
     switch (static_cast<CrsfCodec::FrameType>(type)) {
         case CrsfCodec::FrameType::BATTERY: {
@@ -228,6 +260,7 @@ void SplitFcSerialOutput::handleFrame(uint8_t type, const uint8_t* p, uint8_t le
             CrsfCodec::FlightMode m{};
             if (CrsfCodec::decodeFlightMode(p, len, m) != Status::OK) break;
             rx_fb_.fc_armed = !m.disarmed_star;
+            fc_armed_pub_.store(!m.disarmed_star);
             rx_fb_.fc_mode_code = m.mode_code;
             last_mode_star_ = m.disarmed_star;
             have_mode_ = true;

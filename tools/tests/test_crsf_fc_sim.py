@@ -2,6 +2,7 @@
 
 from crsf_fc_sim import FcSim, FcSimConfig
 from tglp import codec as c
+from tglp import msp
 from tglp import vectors as v
 
 DISARMED = v.CRSF_RC_VECTORS[0][2]
@@ -89,3 +90,40 @@ def test_baro_height_follows_throttle_and_stays_above_ground():
     assert int.from_bytes(climb[-1][2:3], "big", signed=True) == c.crsf_vario_packed(360) > 0
     sink = baro_frames(run(sim, _rc(1000), 2.3, 5.0))  # 0 throttle: -2.8 m/s, stops at the ground
     assert c.crsf_baro_alt_cm(sink[-1]) == 500 and sink[-1][2] == 0
+
+
+def msp_reply(sim, frame, t):
+    """Sends RC `frame` and an MSP_STATUS_EX request at time t; returns the decoded reply, or None."""
+    sim.feed(frame + msp.request_frame(msp.CMD_STATUS_EX, 1), t)
+    for frame_type, payload in c.CrsfParser().feed(sim.poll(t)):
+        if frame_type == msp.TYPE_RESPONSE:
+            assert payload[:2] == bytes([msp.ADDR_RADIO, msp.ADDR_FC]) and payload[4] == msp.CMD_STATUS_EX
+            return msp.decode_status_ex(payload[5:])
+    return None
+
+
+def test_msp_status_reports_why_arming_is_refused():
+    sim = FcSim(FcSimConfig(refuse_arm=True))
+    run(sim, ARMED_IDLE, 0.0, 0.5)
+    assert msp_reply(sim, ARMED_IDLE, 0.5) == ((1 << 8) | (1 << 25), 26)      # ANGLE, ARM_SWITCH
+    sim = FcSim(FcSimConfig(refuse_arm=True, arming_flag_count=29))
+    run(sim, ARMED_IDLE, 0.0, 0.5)
+    assert msp_reply(sim, ARMED_IDLE, 0.5) == ((1 << 8) | (1 << 28), 29)
+
+
+def test_msp_status_follows_throttle_failsafe_and_arming():
+    sim = FcSim(FcSimConfig(arm_delay_ms=100))
+    assert msp_reply(sim, b"", 0.0) == (1 << 2, 26)                           # RX_FAILSAFE: no RC frame yet
+    run(sim, DISARMED, 0.0, 0.2)
+    assert msp_reply(sim, DISARMED, 0.2) == (0, 26)                           # ready, switch off
+    run(sim, ARMED_IDLE, 0.2, 0.5)
+    assert sim.armed and msp_reply(sim, ARMED_IDLE, 0.5) == (0, 26)
+    high_throttle = FcSim(FcSimConfig(arming_flags=0))
+    run(high_throttle, FLIGHT, 0.0, 0.2)
+    assert msp_reply(high_throttle, FLIGHT, 0.2) == ((1 << 7) | (1 << 25), 26)   # THROTTLE, ARM_SWITCH
+
+
+def test_no_msp_reply_without_msp_over_telemetry():
+    sim = FcSim(FcSimConfig(msp=False))
+    run(sim, DISARMED, 0.0, 0.2)
+    assert msp_reply(sim, DISARMED, 0.2) is None

@@ -31,6 +31,12 @@
 #if defined(TARGET_SINGLE_ESP32) && TG_FEATURE_SD
 #error "TG_FEATURE_SD is unavailable on TARGET_SINGLE_ESP32: the IMU uses the microSD pads"
 #endif
+#ifndef TG_FEATURE_TOF
+#define TG_FEATURE_TOF 0
+#endif
+#if defined(TARGET_SINGLE_ESP32) && TG_FEATURE_TOF
+#error "TG_FEATURE_TOF (option I-9) is unavailable on TARGET_SINGLE_ESP32: GPIO2 is the IMU chip select and GPIO4 drives motor 1"
+#endif
 
 #define TG_ESC_DSHOT300 1
 #ifndef TG_ESC_PROTOCOL

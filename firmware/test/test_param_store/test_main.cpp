@@ -42,7 +42,21 @@ void test_cam_zoom_is_live_and_one_or_two() {
     TEST_ASSERT_EQUAL(CommandResult::ERR_ARG, p.set(41, 3, FlightState::MANUAL_FLIGHT, cur));
     TEST_ASSERT_EQUAL(CommandResult::ERR_ARG, p.set(41, 0, FlightState::MANUAL_FLIGHT, cur));
     TEST_ASSERT_EQUAL_INT32(2, p.value(ParamId::CAM_ZOOM));
-    TEST_ASSERT_EQUAL(CommandResult::ERR_ARG, p.set(42, 1, FlightState::DISARMED_SAFE, cur));  // past the table
+    TEST_ASSERT_EQUAL(CommandResult::ERR_ARG, p.set(44, 1, FlightState::DISARMED_SAFE, cur));  // past the table
+}
+
+void test_fc_msp_status_and_tof_standoff_are_live_split_switches() {
+    FakeParamBackend b;
+    ParamStore split(b, TargetType::SPLIT_FC);
+    ParamStore single(b, TargetType::SINGLE_ESP32);
+    int32_t cur = 0;
+    TEST_ASSERT_EQUAL_INT32(1, split.value(ParamId::FC_MSP_STATUS));        // I-22 on by default
+    TEST_ASSERT_EQUAL_INT32(1, split.value(ParamId::TOF_STANDOFF));         // I-9 on whenever the sensor is fitted
+    TEST_ASSERT_EQUAL(CommandResult::OK, split.set(42, 0, FlightState::MANUAL_FLIGHT, cur));
+    TEST_ASSERT_EQUAL(CommandResult::OK, split.set(43, 0, FlightState::ASSISTED_TRACKING, cur));
+    TEST_ASSERT_EQUAL(CommandResult::ERR_ARG, split.set(42, 2, FlightState::DISARMED_SAFE, cur));
+    TEST_ASSERT_EQUAL(CommandResult::ERR_UNSUPPORTED, single.set(42, 0, FlightState::DISARMED_SAFE, cur));
+    TEST_ASSERT_EQUAL(CommandResult::ERR_UNSUPPORTED, single.set(43, 0, FlightState::DISARMED_SAFE, cur));
 }
 
 void test_range_and_allowed_values() {
@@ -57,9 +71,9 @@ void test_range_and_allowed_values() {
     TEST_ASSERT_EQUAL(CommandResult::ERR_ARG, p.set(17, 15000, FlightState::DISARMED_SAFE, cur));
     TEST_ASSERT_EQUAL(CommandResult::OK, p.set(17, 16000, FlightState::DISARMED_SAFE, cur));
     TEST_ASSERT_EQUAL(CommandResult::ERR_ARG, p.set(0, 1, FlightState::DISARMED_SAFE, cur));
-    TEST_ASSERT_EQUAL(CommandResult::ERR_ARG, p.set(42, 1, FlightState::DISARMED_SAFE, cur));
+    TEST_ASSERT_EQUAL(CommandResult::ERR_ARG, p.set(44, 1, FlightState::DISARMED_SAFE, cur));
     int32_t v = 0;
-    TEST_ASSERT_EQUAL(CommandResult::ERR_ARG, p.get(42, v));
+    TEST_ASSERT_EQUAL(CommandResult::ERR_ARG, p.get(44, v));
     TEST_ASSERT_EQUAL(CommandResult::OK, p.get(17, v));
     TEST_ASSERT_EQUAL_INT32(16000, v);
 }
@@ -140,6 +154,7 @@ int main(int, char**) {
     RUN_TEST(test_range_and_allowed_values);
     RUN_TEST(test_live_against_non_live_by_state);
     RUN_TEST(test_other_target_ids);
+    RUN_TEST(test_fc_msp_status_and_tof_standoff_are_live_split_switches);
     RUN_TEST(test_load_missing_corrupt_and_out_of_range);
     RUN_TEST(test_save_and_save_failure);
     return UNITY_END();

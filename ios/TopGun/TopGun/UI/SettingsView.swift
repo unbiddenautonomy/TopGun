@@ -194,6 +194,8 @@ struct ParamDef: Identifiable, Sendable {
         ParamDef(id: 39, name: "LEVEL_TRIM_ROLL", min: -500, max: 500, live: false, rebootNeeded: false, onlyOn: .singleESP32),
         ParamDef(id: 40, name: "LEVEL_TRIM_PITCH", min: -500, max: 500, live: false, rebootNeeded: false, onlyOn: .singleESP32),
         ParamDef(id: 41, name: "CAM_ZOOM", min: 1, max: 2, live: true, rebootNeeded: false, onlyOn: nil),
+        ParamDef(id: 42, name: "FC_MSP_STATUS", min: 0, max: 1, live: true, rebootNeeded: false, onlyOn: .splitFC),   // I-22
+        ParamDef(id: 43, name: "TOF_STANDOFF", min: 0, max: 1, live: true, rebootNeeded: false, onlyOn: .splitFC),    // I-9
     ]
 }
 

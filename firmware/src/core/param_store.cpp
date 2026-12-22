@@ -50,6 +50,8 @@ const ParamDef kParamTable[kParamCount] = {
     {39, "LEVEL_TRIM_ROLL", 0, 0, -500, 500, SINGLE_ONLY, nullptr, 0},
     {40, "LEVEL_TRIM_PITCH", 0, 0, -500, 500, SINGLE_ONLY, nullptr, 0},
     {41, "CAM_ZOOM", 1, 1, 1, 2, LIVE, nullptr, 0},                           // I-25. GATE-3: Gate 3 checks the 2x window per sensor
+    {42, "FC_MSP_STATUS", 1, 1, 0, 1, LIVE | SPLIT_ONLY, nullptr, 0},         // I-22. GATE-1: Gate 1 checks RC timing with it on
+    {43, "TOF_STANDOFF", 1, 1, 0, 1, LIVE | SPLIT_ONLY, nullptr, 0},          // I-9. Acts only when the forward sensor is fitted
 };
 
 const ParamDef* paramDef(uint8_t id) {

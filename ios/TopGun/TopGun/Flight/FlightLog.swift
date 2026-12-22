@@ -108,6 +108,7 @@ actor FlightLog {
         case .ctrlOverrun: return "CTRL_OVERRUN"
         case .thrCeiling: return "THR_CEILING"
         case .camZoom: return "CAM_ZOOM"
+        case .standoff: return "STANDOFF"
         }
     }
 }

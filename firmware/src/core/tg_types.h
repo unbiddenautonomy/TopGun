@@ -87,7 +87,11 @@ constexpr uint16_t STATE_CHANGE = 0x0001, DEGRADE_CHANGE = 0x0002, FAULT_RAISED 
     // I-25: arg0 zoom in effect (1 or 2), arg1 capture_ts_ms of the first frame at that zoom, arg2 a CamZoomResult.
     // Sent when the zoom changes or a request fails, then every 2000 ms for 10 s. Sent for every new session, then
     // every 2000 ms for 4 s.
-    CAM_ZOOM = 0x0010;
+    CAM_ZOOM = 0x0010,
+    // I-9, split with TG_FEATURE_TOF: arg0 the StandoffLevel of forward_standoff.h (0 clear, 1 no forward pitch,
+    // 2 backing off, 3 sensor fault), arg1 the forward range in mm (-1 without one). Sent on every change of level
+    // and once for every new session. With param 43 TOF_STANDOFF at 0 the level is always 0.
+    STANDOFF = 0x0011;
 }
 
 constexpr uint32_t kArmToken    = 0x41524D21u;
@@ -177,6 +181,8 @@ struct VehicleFeedback {
     float    u_mean;                  // single: mean motor command over 100 ms.  Split: 0.055 + 0.945 * last thr
     bool     fc_armed;                // split: armed report.  Single: gate is not STOP
     uint8_t  fc_mode_code;            // 0 on single
+    uint32_t fc_arming_flags;         // split, I-22: Betaflight's arming-disable flags from MSP_STATUS_EX
+    uint8_t  fc_arming_flag_count;    // their count, which names the Betaflight version. 0: no reply in the last 2000 ms
     uint16_t fault_bits;              // fault:: bits owned by the vehicle layer: IMU_FAULT, FC_LINK_FAULT, MOTOR_OUT_FAULT
     bool     ctrl_wdt_tripped;        // single only, stays true until reboot
     uint16_t loop_max_us;             // single: longest tg_ctrl iteration in the last 1 s.  Split: largest CRSF frame lateness

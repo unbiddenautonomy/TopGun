@@ -26,8 +26,8 @@ python3 -m pytest -q tools/tests
 
 step "4. Cross-implementation vectors: covered by suites 1 to 3"
 
-step "5. Firmware compiles: pio run -e split_fc -e split_fc_sd -e single_esp32"
-(cd firmware && pio run -e split_fc -e split_fc_sd -e single_esp32)
+step "5. Firmware compiles: pio run -e split_fc -e split_fc_sd -e split_fc_full -e single_esp32"
+(cd firmware && pio run -e split_fc -e split_fc_sd -e split_fc_full -e single_esp32)
 
 if [ "$(uname)" = "Darwin" ] && [ -n "${TG_DEVICE:-}" ]; then
   step "6. App unit tests on ${TG_DEVICE}"

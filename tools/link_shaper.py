@@ -20,8 +20,14 @@ import heapq
 import random
 import select
 import socket
+import sys
 import time
 from dataclasses import dataclass, field
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from tglp import udp  # noqa: E402
 
 
 @dataclass
@@ -114,7 +120,10 @@ def relay(args) -> None:
         ready, _, _ = select.select(socks, [], [], timeout)
         now = time.monotonic() - t0
         for s in ready:
-            data, addr = s.recvfrom(4096)
+            got = udp.recv(s, 4096)
+            if got is None:
+                continue
+            data, addr = got
             if s is app_side:
                 app_addr = addr
                 for t in up.process(now):

@@ -103,6 +103,9 @@ Orchestrator::Orchestrator()
 #if TG_FEATURE_SD
       , sd_(clock_, shared_.event_log)
 #endif
+#if TG_FEATURE_TOF
+      , tof_(clock_)
+#endif
 {
 }
 
@@ -238,6 +241,14 @@ void Orchestrator::begin() {
         spawn(cfg::kSd, &Orchestrator::sdTask);
     }
 #endif
+    // 10b. Forward rangefinder (I-9). Without it ForwardStandoff stays at FAULT: assist never pitches forward, and the
+    // app is told so. TOF_FORWARD is set by tg_state once the sensor runs.
+#if TG_FEATURE_TOF
+    tof_begin_ms_ = clock_.nowMs();
+    const Status tofs = tof_.begin(TofVl53l1x::Config{I2C_NUM_0, TG_PIN_I2C_SDA, TG_PIN_I2C_SCL, 400000});
+    if (tofs == Status::OK || tofs == Status::ERR_TIMEOUT || tofs == Status::ERR_IO) spawn(cfg::kTof, &Orchestrator::tofTask);
+    else ESP_LOGE(kTag, "no VL53L1X at 0x29 (%u): assist keeps from flying forward", static_cast<unsigned>(tofs));
+#endif
     if (cam_ok_) {
         shared_.capabilities.fetch_or(capability::CAMERA);
         spawn(cfg::kVideo, &Orchestrator::videoTask);
@@ -321,6 +332,29 @@ void Orchestrator::physTask(void* p) { static_cast<Orchestrator*>(p)->phys_.task
 #endif
 #if TG_FEATURE_SD
 void Orchestrator::sdTask(void* p) { static_cast<Orchestrator*>(p)->sd_.taskLoop(); }
+#endif
+#if TG_FEATURE_TOF
+void Orchestrator::tofTask(void* p) { static_cast<Orchestrator*>(p)->tof_.taskLoop(); }
+
+StandoffLevel Orchestrator::updateStandoff(uint32_t now) {
+    if (tof_.running()) shared_.capabilities.fetch_or(capability::TOF_FORWARD);
+    RangeReading r{};
+    if (tof_.latest(r) && r.seq != tof_seq_seen_) {
+        tof_seq_seen_ = r.seq;
+        standoff_.feed(r.status, r.range_mm, r.t_ms);
+    }
+    const StandoffLevel sensed = standoff_.level(now);
+    const StandoffLevel level = params_.value(ParamId::TOF_STANDOFF) != 0 ? sensed : StandoffLevel::CLEAR;
+    // EVENT STANDOFF on each change, and once for every new session. The first second after boot is quiet, since
+    // the sensor reports FAULT until its first reading.
+    if (static_cast<uint32_t>(now - tof_begin_ms_) >= 1000 && (level != standoff_reported_ || standoff_resend_)) {
+        standoff_reported_ = level;
+        standoff_resend_ = false;
+        pushEvent(makeEvent(event_code::STANDOFF, level == StandoffLevel::CLEAR ? kSevInfo : kSevWarning,
+                            static_cast<int32_t>(level), standoff_.lastRangeMm(), 0, now));
+    }
+    return level;
+}
 #endif
 
 // ---------------------------------------------------------------- tg_net_rx
@@ -431,6 +465,9 @@ void Orchestrator::stateTick(uint32_t now) {
     if (si.bound && si.session_id != session_id_seen_) {
         deduper_.reset();
         session_id_seen_ = si.session_id;
+#if TG_FEATURE_TOF
+        standoff_resend_ = true;
+#endif
     }
     RxSetpoint app_sp{};
     if (xQueuePeek(shared_.sp_mailbox, &app_sp, 0) != pdTRUE) app_sp.valid = false;
@@ -559,6 +596,13 @@ void Orchestrator::stateTick(uint32_t now) {
             pushEvent(makeEvent(event_code::PARAM_CHANGED, kSevInfo, static_cast<int32_t>(ParamId::LEVEL_TRIM_PITCH), trim_pitch, 0, now));
     }
 
+    // 9b. Forward stand-off (I-9). CLEAR without the option.
+#if TG_FEATURE_TOF
+    const StandoffLevel standoff = updateStandoff(now);
+#else
+    const StandoffLevel standoff = StandoffLevel::CLEAR;
+#endif
+
     // 10. Shaper in states 4, 5, 6, then the vehicle output.
     ShaperOutput so{};
     if (o.state == FlightState::MANUAL_FLIGHT || o.state == FlightState::ASSISTED_TRACKING ||
@@ -573,6 +617,7 @@ void Orchestrator::stateTick(uint32_t now) {
         shi.thr_ceiling = batt.thr_ceiling;
         shi.fs_descend_k = o.fs_descend_k;
         shi.fs_pilot_lateral = o.fs_pilot_lateral;
+        shi.standoff = standoff;
         so = shaper_.step(shi, kStatePeriodMs * 0.001f);
     } else {
         shaper_.reset();
@@ -913,11 +958,21 @@ void Orchestrator::hookPrintStats(void* ctx) {
     // barometer frames (alt counts up only when the flight controller sends 0x09, option I-7).
     VehicleFeedback fb{};
     if (xQueuePeek(self->shared_.feedback_mailbox, &fb, 0) == pdTRUE) {
-        std::printf("fb healthy=%u att=%lu vbat=%lu alt=%lu alt_cm=%d fc_mode=%u\n", fb.healthy ? 1u : 0u,
-                    static_cast<unsigned long>(fb.attitude_sample_count), static_cast<unsigned long>(fb.vbat_sample_count),
-                    static_cast<unsigned long>(fb.alt_sample_count), fb.alt_valid ? fb.alt_cm : 0x7FFF,
-                    static_cast<unsigned>(fb.fc_mode_code));
+        // fc_arm (I-22): the flight controller's arming-disable flags and their count; 0/0 without MSP replies.
+        std::printf("fb healthy=%u att=%lu vbat=%lu alt=%lu alt_cm=%d fc_mode=%u fc_arm=0x%08lx/%u\n",
+                    fb.healthy ? 1u : 0u, static_cast<unsigned long>(fb.attitude_sample_count),
+                    static_cast<unsigned long>(fb.vbat_sample_count), static_cast<unsigned long>(fb.alt_sample_count),
+                    fb.alt_valid ? fb.alt_cm : 0x7FFF, static_cast<unsigned>(fb.fc_mode_code),
+                    static_cast<unsigned long>(fb.fc_arming_flags), static_cast<unsigned>(fb.fc_arming_flag_count));
     }
+#if TG_FEATURE_TOF
+    // Forward rangefinder (I-9), for Gate 4: the newest reading and its RangeStatus (0 OK, 1 no target, 2 error).
+    RangeReading r{};
+    const bool have = self->tof_.latest(r);
+    std::printf("tof running=%u readings=%lu range_mm=%u status=%u io_err=%lu\n", self->tof_.running() ? 1u : 0u,
+                static_cast<unsigned long>(have ? r.seq : 0), have ? r.range_mm : 0u,
+                have ? static_cast<unsigned>(r.status) : 2u, static_cast<unsigned long>(self->tof_.ioErrors()));
+#endif
 }
 
 CommandResult Orchestrator::hookParamGet(void* ctx, uint8_t id, int32_t& value_out) {

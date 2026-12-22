@@ -33,6 +33,9 @@ struct DiagnosticsView: View {
                 row("Firmware", "\(s.firmware.major).\(s.firmware.minor).\(s.firmware.patch)")
                 row("Capabilities", String(s.capabilities.rawValue, radix: 16))
             }
+            if session.standoff != nil || session.session?.capabilities.contains(.tofForward) == true {
+                row("Forward range", TelemetryStripView.standoffText(session.standoff) ?? "clear")   // I-9
+            }
             if let m = session.linkMetrics {
                 row("RTT", m.smoothedRttMs.map { String(format: "%.1f ms (last %.1f)", $0, m.lastRttSampleMs ?? 0) } ?? "--")
                 row("Telemetry age", m.telemetryAgeMs.map { String(format: "%.0f ms", $0) } ?? "--")

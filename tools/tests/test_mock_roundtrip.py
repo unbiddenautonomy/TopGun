@@ -2,9 +2,11 @@
 the scenarios, and video. Runs in-process on a simulated clock, plus one real UDP round trip on localhost."""
 
 import io
+import json
 import socket
 import threading
 import time
+from pathlib import Path
 
 import pytest
 from PIL import Image
@@ -13,6 +15,7 @@ from loopback import APP_ADDR, run_loopback
 from mock_app import AppClient, ScriptRunner, run
 from mock_drone import DroneConfig, MockDrone, setpoint_report, synthetic_source
 from tglp import codec as c
+from tglp import msp
 
 FLOOR = {"throttle_cmd": -10000, "flags": ["THR_RELATIVE"], "source": "TOUCH"}
 
@@ -134,7 +137,9 @@ def test_idle_timeout_and_arm_refused_by_flight_controller():
     ]}
     runner, _ = run_loopback(script, DroneConfig(scenario="arm_refused"))
     assert runner.failures == []
-    assert any(e.event_code == c.EventCode.FC_ARM_REFUSED for e in runner.client.events)
+    refused = [e for e in runner.client.events if e.event_code == c.EventCode.FC_ARM_REFUSED]
+    assert refused and (refused[0].arg_count, refused[0].arg1, refused[0].arg2) == (3, 0x02000100, 26)
+    assert msp.flag_names(refused[0].arg1, refused[0].arg2) == ["ANGLE", "ARM_SWITCH"]
 
 
 def test_parameters_and_unsupported_commands():
@@ -226,6 +231,7 @@ def test_stale_setpoints_are_not_applied():
     ("low_battery", c.EventCode.BATTERY),
     ("degrade_ladder", c.EventCode.DEGRADE_CHANGE),
     ("sd_states", c.EventCode.SD_STATE),
+    ("standoff", c.EventCode.STANDOFF),
 ])
 def test_event_scenarios(scenario, code):
     script = arm_and_fly([{"at_ms": 30000, "expect": {}, "within_ms": 100}]) if scenario == "low_battery" else \
@@ -235,6 +241,10 @@ def test_event_scenarios(scenario, code):
     if scenario == "degrade_ladder":
         levels = [e.arg1 for e in runner.client.events if e.event_code == code]
         assert levels[:4] == [1, 2, 3, 4]
+    if scenario == "standoff":
+        steps = [(e.arg0, e.arg1) for e in runner.client.events if e.event_code == code]
+        assert steps[:5] == [(1, 1340), (2, 870), (1, 1150), (0, 1800), (3, -1)]
+        assert runner.client.hello_ack.capabilities & c.Capability.TOF_FORWARD
     if scenario == "low_battery":
         levels = [e.arg0 for e in runner.client.events if e.event_code == code]
         assert levels[:2] == [1, 2]
@@ -382,3 +392,98 @@ def test_cam_zoom_unsupported_keeps_1x():
     ack = c.decode(drone.handle(app.command(c.CommandId.SET_PARAM, 41, 2, now), APP_ADDR, now)[0][0])[1]
     assert ack.result == c.CommandResult.ERR_UNSUPPORTED and ack.value == 1
     assert drone.params[41] == 1
+
+
+# --- Gate 0 test 12 scripts and the validation steps of mock_app.py ---------------------------------------------
+SCRIPTS = sorted((Path(__file__).resolve().parents[1] / "scripts").glob("*.json"))
+
+
+@pytest.mark.parametrize("target", ["split", "single"])
+@pytest.mark.parametrize("path", SCRIPTS, ids=[p.stem for p in SCRIPTS])
+def test_ready_made_scripts_pass_against_the_mock_drone(path, target):
+    runner, _ = run_loopback(json.loads(path.read_text()), DroneConfig(target=target))
+    assert runner.failures == []
+
+
+def test_the_gate_0_scripts_exist():
+    assert {"session", "commands", "stale_packets"} <= {p.stem for p in SCRIPTS}
+
+
+def test_stale_and_foreign_packets_are_built_as_asked():
+    cl = AppClient()
+    cl.session_id = 7
+    old = cl.command(c.CommandId.ARM, c.ARM_TOKEN, 0, now_ms=10000, age_ms=400)
+    header, _ = c.decode(old, accept=c.APP_TO_DRONE)
+    assert header.timestamp_ms == 9600 and header.session_id == 7
+    foreign = cl.command(c.CommandId.GET_PARAM, 5, 0, now_ms=10000, session_offset=1)
+    assert c.decode(foreign, accept=c.APP_TO_DRONE)[0].session_id == 8
+    assert cl.replay(c.MsgType.COMMAND) == foreign
+    assert cl.last_cmd_datagram[int(c.CommandId.ARM)] == old
+    cl.setpoint_age_ms = 400
+    cl.streaming = True
+    sp = [d for d in cl.tick(20000) if d[3] == c.MsgType.SETPOINT]
+    assert c.decode(sp[0], accept=c.APP_TO_DRONE)[0].timestamp_ms == 19600
+
+
+def test_validation_steps_fail_when_the_drone_does_not_drop():
+    """The new steps must be able to fail: a command in the bound session is answered, so NONE fails."""
+    script = {"steps": [{"at_ms": 0, "setpoint": FLOOR},
+                        {"at_ms": 3000, "command": "GET_PARAM", "arg0": 5, "expect_result": "NONE"},
+                        {"at_ms": 3100, "rehello": True, "expect_session": "new"}]}
+    runner, _ = run_loopback(script, DroneConfig())
+    assert any("expected no ack" in f for f in runner.failures)
+    assert any("expected a new one" in f for f in runner.failures)
+
+
+def test_a_late_arm_is_refused_and_a_replayed_arm_is_dropped():
+    script = {"steps": [{"at_ms": 0, "setpoint": FLOOR},
+                        {"at_ms": 3000, "command": "ARM", "age_ms": 400, "expect_result": "ERR_BUSY"},
+                        {"at_ms": 3500, "command": "ARM", "expect_result": "OK"},
+                        {"at_ms": 3900, "command": "DISARM", "expect_result": "OK"},
+                        {"at_ms": 4100, "replay_command": "ARM"},
+                        {"at_ms": 4400, "expect": {"state": "DISARMED_SAFE"}, "within_ms": 50}]}
+    runner, drone = run_loopback(script, DroneConfig())
+    assert runner.failures == []
+    late = [a for a in runner.client.acks.values() if a.result == c.CommandResult.ERR_BUSY]
+    assert late and late[0].value >= 300            # value is the measured delay
+    assert drone.counters["drop_seq"] >= 1
+
+
+# --- the two stall scenarios ------------------------------------------------------------------------------------
+def _arrivals(scenario: str, until_ms: int = 17000):
+    frames, telem = [], []
+
+    def hook(now, drone, runner):
+        cl = runner.client
+        if len(cl.frames) > hook.frames:
+            frames.append(now)
+            hook.frames = len(cl.frames)
+        if cl.telemetry_log and cl.telemetry_log[-1][0] == now and (not telem or telem[-1] != now):
+            telem.append(now)
+    hook.frames = 0
+    buf = io.BytesIO()
+    Image.new("RGB", (64, 48), (90, 120, 60)).save(buf, "JPEG", quality=60)
+    jpeg = buf.getvalue()                                 # a fixed small frame: the stall timing is what is tested
+    script = {"steps": [{"at_ms": 0, "setpoint": FLOOR}, {"at_ms": until_ms, "expect": {}, "within_ms": 10}]}
+    run_loopback(script, DroneConfig(scenario=scenario), frame_source=lambda d, w, h, t: jpeg, hooks=hook)
+    return frames, telem
+
+
+def _within(times, a, b):
+    return [t for t in times if a <= t < b]
+
+
+def test_video_stall_stops_video_for_5_s_and_keeps_telemetry():
+    frames, telem = _arrivals("video_stall")
+    assert len(_within(frames, 6000, 10000)) >= 50       # 20 fps before the stall
+    assert _within(frames, 10200, 14800) == []           # 10 s to 15 s after boot: no frame
+    assert len(_within(frames, 15500, 17000)) >= 15      # video is back
+    assert len(_within(telem, 10200, 14800)) >= 100      # telemetry at 25 Hz throughout
+
+
+def test_telemetry_stall_stops_telemetry_for_1500_ms_and_keeps_video():
+    frames, telem = _arrivals("telemetry_stall")
+    assert len(_within(telem, 8000, 10000)) >= 45
+    assert _within(telem, 10100, 11400) == []            # 10.0 s to 11.5 s after boot: no telemetry
+    assert len(_within(telem, 11700, 13000)) >= 25
+    assert len(_within(frames, 10100, 11400)) >= 20      # video keeps flowing

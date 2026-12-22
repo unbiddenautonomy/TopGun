@@ -31,6 +31,9 @@ measured replacement.
 | --- | --- | --- |
 | `hal/single_esp32/icm42688.cpp` | Every ICM-42688-P register address and value: bank select 0x76, `PWR_MGMT0` 0x4E, `GYRO_CONFIG0` 0x4F, `ACCEL_CONFIG0` 0x50, the anti-alias settings in banks 1 and 2, `WHO_AM_I` 0x47 | Gate 2: the read-back at step 10 of bring-up and the Gate 2 checks confirm each one against the datasheet revision on the actual part |
 | `hal/single_esp32/vbat_adc.cpp` | Divider 100 kΩ over 33 kΩ, so the pack is 133/33 times the pin voltage | Gate 2 test 6 measures the real divider; parameters 21 and 22 absorb the error |
+| `core/forward_standoff.h` (I-9) | No forward pitch below 1.5 m, 3° back below 1.0 m (the figures of I-9), 100 mm hysteresis, FAULT after 250 ms without a good reading | Gate 4 with the sensor fitted: walk a wall towards the hovering drone in Zoom and check the stop and the back-off against a tape measure; Gate 6 test 6 repeats it with a person |
+| `core/vl53l1x_uld.cpp` (I-9) | ST's ULD default configuration, long distance mode, 33 ms timing budget and period; signal-fail and out-of-bounds readings count as "nothing ahead" | Gate 4 bench: `stats` shows `tof` readings at about 30 Hz, range within 5 % at 0.5, 1.0 and 1.5 m on a white and a dark target, indoors and in daylight |
+| `hal/split_fc/split_fc_serial_output.cpp` (I-22) | One 9-byte MSP request every 500 ms while disarmed, right behind an RC frame | Gate 1 test 6: the RC frame interval stays inside its limits with the requests on, and `fc_arm` shows the flags |
 | `core/camera_zoom.cpp` (I-25) | The 2x sensor windows for OV2640, OV3660, and OV5640: mode, offsets, totals, binning, and scaling per profile, derived from esp32-camera 2.2.0's own window tables and `set_framesize()` rules (section 5.2) | Gate 3, per sensor fitted: a test chart at 1x and 2x shows a centred crop of half the width and height, the image is clean after the switch, and the 2x frame rate per profile is recorded |
 
 ### App constants
@@ -109,13 +112,13 @@ Local runs are on the build machine; CI is one manual run of `.github/workflows/
 
 | Suite | Status |
 | --- | --- |
-| Firmware host tests (`core/`, 21 suites), normal and with sanitizers | Pass, local (CMake runner with the Unity shim) |
-| `pio test -e native` (real Unity 2.6.1) | Pass on CI: 185 test cases |
-| ESP-IDF 5.5 builds: split, split with microSD, single, split with every option, single with the physical-controller hook | Pass, local |
-| `pio run -e split_fc -e split_fc_sd -e single_esp32` | Pass on CI. Flash 29.7 %, 32.6 % and 31.1 % of 3 MB; RAM about 20 % |
-| `pytest tools/tests` | Pass: 78 local; 77 on CI plus 1 skipped (the runner has no `ffprobe`) |
-| `swift test --package-path ios/TopGunKit` | Pass on CI (Linux): 144 tests |
-| `xcodebuild test` (app target) | Not run: needs a Mac. Every app Swift file passed a syntax parse only. |
+| Firmware host tests (`core/`, 24 suites, 204 cases), normal and with sanitizers | Pass, local (CMake runner with the Unity shim) |
+| `pio test -e native` (real Unity 2.6.1) | CI, once per PR |
+| ESP-IDF 5.5.6 builds: split, split with microSD, split with every option (`split_fc_full`), single, single with the physical-controller hook | Pass, local. Sizes in `docs/gates/gate_0.md` |
+| `pio run -e split_fc -e split_fc_sd -e split_fc_full -e single_esp32` | CI, once per PR |
+| `pytest tools/tests` | Pass: 104 local |
+| `swift test --package-path ios/TopGunKit` | CI (Linux) only: the build machine has no Swift toolchain |
+| `xcodebuild build` and `xcodebuild test` (app target) | Not run: needs a Mac. Every app Swift file passed a syntax parse only. |
 
 The first CI run found 6 failing cases that the local runner had passed: Unity's `TEST_ASSERT_GREATER_THAN` family
 casts its arguments to an integer, so a float threshold such as 0.4f became 0. Float comparisons now use the
@@ -123,7 +126,7 @@ casts its arguments to an integer, so a float threshold such as 0.4f became 0. F
 
 Run `tools/prepush.sh` on a Mac with the test iPhone attached (`TG_DEVICE=...`) to close the last row.
 
-## 5. Options I-7 and I-25
+## 5. Options I-7 and I-25 (section 6 has I-22, I-9 and I-23)
 
 ### 5.1 I-7 barometer height
 
@@ -174,3 +177,53 @@ Run `tools/prepush.sh` on a Mac with the test iPhone attached (`TG_DEVICE=...`) 
   the target smaller than it is, so assist would close in by up to a factor of two until the next report. The
   too-close height rule would then act too late; the edge rule, which works in the view, still applies. Gate 3
   should include a zoom switch under link loss.
+
+## 6. Options I-22, I-9, and I-23
+
+### 6.1 I-22 arming-disable reasons
+
+- The split firmware reads Betaflight's arming-disable flags over MSP_STATUS_EX (command 150), carried in CRSF
+  frames 0x7A (request) and 0x7B (reply) on the existing UART. It is read-only: no MSP write command exists in the
+  code. Requests go out only while the flight controller reports disarmed, at most every 500 ms, right after an RC
+  frame and only when the UART has room for the next RC frame. Replies are reassembled by
+  `core/msp_codec`, which drops out-of-sequence chunks and anything longer than 64 bytes.
+- `EVENT FC_ARM_REFUSED` now carries three arguments: `fc_mode_code` as before, the flags, and their count (0 and 0
+  when no reply arrived within the last 2000 ms). The count tells the app which Betaflight table to use: 26 for 4.5,
+  29 for 2025.12, 30 for 2026.6. The app shows "Flight controller refused to arm:" and the reasons in words, and
+  leaves out ARM_SWITCH when anything else is set, since Betaflight sets it as a consequence of the others.
+- Parameter 42 `FC_MSP_STATUS` (split only, live, default 1) turns the requests off. The `stats` line shows
+  `fc_arm=<flags>/<count>`.
+- Betaflight answers only when the build has `USE_MSP_OVER_TELEMETRY` (on for F4 targets with 1 MB of flash) and
+  telemetry is on. Without it the app falls back to the mode code, as before.
+- `crsf_fc_sim.py` answers MSP_STATUS_EX with flags that follow its state (RX_FAILSAFE, THROTTLE, ANGLE with
+  `--refuse-arm`, ARM_SWITCH), `--arming-flag-count` picks the table, and `--no-msp` models a build without it.
+  The mock drone's `arm_refused` scenario sends ANGLE and ARM_SWITCH.
+- The app also shows the calibration failure sentences of 6.9 ("Keep the drone still" and the others), which it
+  only logged before.
+
+### 6.2 I-9 forward rangefinder (software side)
+
+- Built with `-DTG_FEATURE_TOF=1` on the split target (`pio run -e split_fc_full` has it with every other split
+  option); `tg_build.h` stops a single-target build that asks for it. The VL53L1X sits on I2C0 at GPIO2 and
+  GPIO4; the camera's SCCB uses I2C1 with the same `i2c_master` driver, so they do not collide.
+- `core/vl53l1x_uld` is a port of the parts of ST's Ultra Lite Driver that the stand-off needs, under ST's BSD
+  3-clause option, with the register sequence host-tested against a fake sensor. The default configuration table
+  was checked byte for byte against ST's source.
+- `core/forward_standoff` turns readings into a level with hysteresis, and `CommandShaper` applies it before the
+  joint tilt clamp, only in assisted flight (state `ASSISTED_TRACKING`, the planner, or gestures) and never in
+  failsafe: HOLD and FAULT clamp pitch to 0 or more (no forward), BACK_OFF to +3° or more. Without a reading for
+  250 ms the level is FAULT, so a dead or missing sensor never lets assist fly forward; a build with the option
+  but no sensor fitted behaves that way from boot and tells the app.
+- `EVENT STANDOFF` (0x0011): arg0 the level, arg1 the range in mm (-1 without one), on every change and for every
+  new session. Capability bit 4 `TOF_FORWARD` is set once the sensor runs. Parameter 43 `TOF_STANDOFF` (split only,
+  live, default 1) set to 0 disables the limit, and the level then reads 0. The HUD strip names the limit while it
+  applies, and a banner shows while assist flies.
+- `mock_drone.py --scenario standoff` reports the capability and walks the event through every level.
+- Not done here, because it needs the part: weighing the module and its wiring (2.1 says about 1.0 g), checking the
+  boot heap with the extra task (about 3 KB of stack plus the I2C driver), and the range checks of section 1.
+
+### 6.3 I-23 camera clock
+
+- I-23 needs no code: parameter 17 `CAM_XCLK_KHZ` already takes 10000, 16000, and 20000 and applies at the next
+  boot. Gate 3 test 5 is where the value is chosen.
+
