@@ -1,5 +1,5 @@
 #pragma once
-// Bench-check web page (I-26): the rules and formats, kept free of hardware so the host tests cover them.
+// Bench-check web page (I-27): the rules and formats, kept free of hardware so the host tests cover them.
 // The page shows video, battery, checks, and parameters in any browser. It has no way to arm, fly, or run a motor:
 // kRoutes is the whole interface, and hal/common/bench_web_server reaches the drone only through its Hooks.
 #include <atomic>

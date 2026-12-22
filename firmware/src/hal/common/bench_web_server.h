@@ -1,5 +1,5 @@
 #pragma once
-// HTTP server of the bench-check page (I-26). It runs only while web::BenchGate allows it, on the ground with the motors
+// HTTP server of the bench-check page (I-27). It runs only while web::BenchGate allows it, on the ground with the motors
 // stopped and no app in contact, and is torn down with its sockets and memory otherwise.
 #include "tg_build.h"
 #if TG_FEATURE_WEB

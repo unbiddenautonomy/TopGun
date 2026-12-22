@@ -34,7 +34,7 @@ public:
                    const VideoControl& control, QueueHandle_t& session_mailbox, EventLog& events);
     Status begin(const Config& cfg);                 // esp_camera_init(). ERR_IO sets CAM_FAULT, and tg_video is not started.
     void   setFrameTap(FrameTap tap, void* ctx);     // before the task starts. SdRecorder::frameTap.
-    // Every good frame while video is on, with or without an app session: BenchWebServer::frameTap (I-26).
+    // Every good frame while video is on, with or without an app session: BenchWebServer::frameTap (I-27).
     void   setBenchTap(FrameTap tap, void* ctx);     // before the task starts
     void   taskLoop();                               // body of tg_video. Never returns.
     Stats  stats() const;                            // any task

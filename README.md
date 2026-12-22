@@ -61,7 +61,7 @@ Set your own bundle id and signing team in Xcode before running on a device; `co
   Betaflight's own flags read over MSP. Read-only; parameter 42 turns it off. See section 6.1.
 - I-9 forward rangefinder, software side (split target, `-DTG_FEATURE_TOF=1`, environment `split_fc_full`): a
   VL53L1X stops assisted flight from pitching forward below 1.5 m and backs off below 1.0 m. See section 6.2.
-- I-26 bench-check web page (both targets, on by default, `-DTG_FEATURE_WEB=0` leaves it out): see above and section 7
+- I-27 bench-check web page (both targets, on by default, `-DTG_FEATURE_WEB=0` leaves it out): see above and section 7
   of `docs/hardware_gated_values.md`.
 - I-23 camera clock: parameter 17 already selects 10, 16, or 20 MHz; Gate 3 picks the value.
 

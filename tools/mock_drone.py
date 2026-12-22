@@ -13,7 +13,7 @@ Differences from the firmware, on purpose:
 - Scenario standoff (option I-9) reports a forward rangefinder and walks EVENT STANDOFF through every level, one
   step every 3 s from 5 s after boot. It does not limit the simulated pitch.
 
-The bench-check page (I-26) is on http://127.0.0.1:8080/ under the firmware's rules: it goes away while the mock app is
+The bench-check page (I-27) is on http://127.0.0.1:8080/ under the firmware's rules: it goes away while the mock app is
 connected or the drone is armed. --web-port picks another port, and 0 turns it off.
 
 Usage:
@@ -1224,7 +1224,7 @@ def main(argv=None) -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--bind", default="0.0.0.0")
     ap.add_argument("--port", type=int, default=c.CONTROL_PORT)
-    ap.add_argument("--web-port", type=int, default=8080, help="port of the bench-check page (I-26), 0 for none")
+    ap.add_argument("--web-port", type=int, default=8080, help="port of the bench-check page (I-27), 0 for none")
     ap.add_argument("--target", choices=("split", "single"), default="split")
     ap.add_argument("--video", default="synthetic", help="synthetic, or a .mjpeg file of concatenated JPEG frames")
     ap.add_argument("--fps", type=int, default=20, choices=range(5, 31), metavar="5..30")

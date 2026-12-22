@@ -1,4 +1,4 @@
-"""The bench-check page (I-26) on the mock drone: the routes, rules, and JSON of firmware/src/core/bench_web.h and
+"""The bench-check page (I-27) on the mock drone: the routes, rules, and JSON of firmware/src/core/bench_web.h and
 hal/common/bench_web_server.cpp, serving the same firmware/web/bench.html.
 
 BenchWeb is pure logic on the simulated clock. BenchHttpServer puts it behind a real socket for a browser.

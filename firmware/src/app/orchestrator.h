@@ -73,7 +73,7 @@ private:
     StandoffLevel updateStandoff(uint32_t now_ms);  // tg_state step 9b (I-9)
 #endif
 #if TG_FEATURE_WEB
-    static void webTask(void* self);                // web::BenchGate, then BenchWebServer::setAllowed() (I-26)
+    static void webTask(void* self);                // web::BenchGate, then BenchWebServer::setAllowed() (I-27)
     static BenchWebServer::Hooks webHooks(Orchestrator* self);
     static bool hookWebStatus(void* ctx, web::StatusView& out);
     static int32_t hookWebParamValue(void* ctx, uint8_t id);
@@ -146,7 +146,7 @@ private:
     // begin(), then read-only
     bool nvs_fault_ = false, cam_ok_ = false;
     std::atomic<uint32_t> acks_dropped_{0};
-    // For the bench page (I-26). saved_generation_: params_.generation() at the last boot or good save.
+    // For the bench page (I-27). saved_generation_: params_.generation() at the last boot or good save.
     std::atomic<uint32_t> saved_generation_{0}, saves_done_{0}; std::atomic<bool> last_save_ok_{true};
     std::atomic<uint16_t> prearm_mask_{0};          // tg_state, for ERR_BUSY acks sent by tg_net_rx
 };

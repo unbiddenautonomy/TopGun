@@ -1,4 +1,4 @@
-"""The bench-check page (I-26): the mock drone's copy of the rules, the same JSON as the firmware, and what the page and
+"""The bench-check page (I-27): the mock drone's copy of the rules, the same JSON as the firmware, and what the page and
 its server may reach."""
 
 import http.client
@@ -182,7 +182,7 @@ def test_page_names_every_parameter_and_loads_nothing_from_outside():
 def test_firmware_server_cannot_reach_commands_or_motors():
     """The page must stay unable to fly: neither the server nor its hooks touch the command, setpoint, or motor path."""
     server = (FW / "hal/common/bench_web_server.cpp").read_text() + (FW / "hal/common/bench_web_server.h").read_text()
-    hooks = (FW / "app/orchestrator.cpp").read_text().split("bench page hooks (I-26)", 1)[1]
+    hooks = (FW / "app/orchestrator.cpp").read_text().split("bench page hooks (I-27)", 1)[1]
     code = re.sub(r"//.*", "", server + hooks + (FW / "core/bench_web.cpp").read_text())
     for word in ("cmd_queue", "sp_mailbox", "RxCommand", "RxSetpoint", "CommandId", "estop", "motor", "Motor", "vehicle_",
                  "fsm_", "out_mailbox", "reboot", "Arm("):

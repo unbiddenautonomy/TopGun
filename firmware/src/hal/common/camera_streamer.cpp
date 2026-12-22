@@ -246,7 +246,7 @@ void CameraStreamer::taskLoop() {
             }
         }
 
-        // 4c. Bench-check page (I-26). Returns at once unless a browser is waiting for a frame.
+        // 4c. Bench-check page (I-27). Returns at once unless a browser is waiting for a frame.
         if (bench_tap_ != nullptr && discard_frames_ == 0 && have_control_ && local_control_.enabled)
             bench_tap_(bench_ctx_, fb->buf, fb->len, capture_ts_ms, static_cast<uint16_t>(fb->width), static_cast<uint16_t>(fb->height));
 

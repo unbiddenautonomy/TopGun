@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Turns firmware/web/bench.html into firmware/src/hal/common/bench_page.cpp, the gzipped copy the firmware serves (I-26).
+"""Turns firmware/web/bench.html into firmware/src/hal/common/bench_page.cpp, the gzipped copy the firmware serves (I-27).
 
   tools/gen_bench_page.py           write the file
   tools/gen_bench_page.py --check   exit 1 if the file does not hold the current page

@@ -1,4 +1,4 @@
-// I-26: when the bench page may run, what it accepts, and the JSON it sends. tools/tests/test_bench_page.py reads the
+// I-27: when the bench page may run, what it accepts, and the JSON it sends. tools/tests/test_bench_page.py reads the
 // two expected documents below and holds the mock drone to the same fields.
 #include <unity.h>
 #include <cstring>

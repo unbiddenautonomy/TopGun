@@ -254,7 +254,7 @@ void Orchestrator::begin() {
     if (tofs == Status::OK || tofs == Status::ERR_TIMEOUT || tofs == Status::ERR_IO) spawn(cfg::kTof, &Orchestrator::tofTask);
     else ESP_LOGE(kTag, "no VL53L1X at 0x29 (%u): assist keeps from flying forward", static_cast<unsigned>(tofs));
 #endif
-    // 10c. Bench-check page (I-26). The page works without video when the frame buffer cannot be allocated.
+    // 10c. Bench-check page (I-27). The page works without video when the frame buffer cannot be allocated.
 #if TG_FEATURE_WEB
     if (web_.begin() != Status::OK) ESP_LOGE(kTag, "bench page: no memory for video");
     camera_.setBenchTap(&BenchWebServer::frameTap, &web_);
@@ -1066,7 +1066,7 @@ CommandResult Orchestrator::hookReboot(void* ctx) {
     return CommandResult::OK;
 }
 
-// ---------------------------------------------------------------- bench page hooks (I-26)
+// ---------------------------------------------------------------- bench page hooks (I-27)
 
 #if TG_FEATURE_WEB
 BenchWebServer::Hooks Orchestrator::webHooks(Orchestrator* self) {

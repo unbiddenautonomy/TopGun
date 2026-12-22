@@ -38,7 +38,7 @@
 #error "TG_FEATURE_TOF (option I-9) is unavailable on TARGET_SINGLE_ESP32: GPIO2 is the IMU chip select and GPIO4 drives motor 1"
 #endif
 
-// Bench-check web page (I-26). On by default: it runs only on the ground with no app in contact.
+// Bench-check web page (I-27). On by default: it runs only on the ground with no app in contact.
 #ifndef TG_FEATURE_WEB
 #define TG_FEATURE_WEB 1
 #endif

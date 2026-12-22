@@ -227,7 +227,7 @@ Run `tools/prepush.sh` on a Mac with the test iPhone attached (`TG_DEVICE=...`) 
 - I-23 needs no code: parameter 17 `CAM_XCLK_KHZ` already takes 10000, 16000, and 20000 and applies at the next
   boot. Gate 3 test 5 is where the value is chosen.
 
-## 7. Option I-26: the bench-check web page
+## 7. Option I-27: the bench-check web page
 
 The drone serves one page at `http://192.168.4.1/` with video, battery, checks, and parameters, for bench work without
 the iPhone app. Flying stays with the app.
