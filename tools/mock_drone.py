@@ -13,6 +13,9 @@ Differences from the firmware, on purpose:
 - Scenario standoff (option I-9) reports a forward rangefinder and walks EVENT STANDOFF through every level, one
   step every 3 s from 5 s after boot. It does not limit the simulated pitch.
 
+The bench-check page (I-27) is on http://127.0.0.1:8080/ under the firmware's rules: it goes away while the mock app is
+connected or the drone is armed. --web-port picks another port, and 0 turns it off.
+
 Usage:
   mock_drone.py --bind 0.0.0.0 --target split --video synthetic --fps 20 --battery-mv 8400 --scenario nominal
 """
@@ -25,12 +28,14 @@ import math
 import random
 import socket
 import sys
+import threading
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+from bench_page import BenchHttpServer, BenchWeb  # noqa: E402
 from tglp import codec as c  # noqa: E402
 from tglp import udp  # noqa: E402
 from tglp.codec import CommandId, CommandResult, EventCode, FlightState as S, Reason as R  # noqa: E402
@@ -1163,15 +1168,26 @@ def serve(args) -> None:
     if log:
         log.write("rx_ms,seq,gap_ms\n")
     print(f"mock drone: {cfg.target}, scenario {cfg.scenario}, control {args.bind}:{args.port}", flush=True)
+    lock = threading.Lock()      # the page's HTTP threads read and change the drone too
+    bench, web_server = BenchWeb(drone), None
+    if getattr(args, "web_port", 0):
+        web_server = BenchHttpServer(bench, args.bind, args.web_port, lock, now_ms)
+        host = "127.0.0.1" if args.bind == "0.0.0.0" else args.bind
+        print(f"bench page: http://{host}:{web_server.port}/", flush=True)
     last_report = 0
     logged = 0
     try:
         while True:
             got = udp.recv(ctrl, 2048)
             if got:
-                for pkt, dest in drone.handle(got[0], got[1], now_ms()):
+                with lock:
+                    replies = drone.handle(got[0], got[1], now_ms())
+                for pkt, dest in replies:
                     ctrl.sendto(pkt, dest)
-            for pkt, dest in drone.tick(now_ms()):
+            with lock:
+                due = drone.tick(now_ms())
+                bench.tick(now_ms())
+            for pkt, dest in due:
                 (video if pkt[3] == c.MsgType.VIDEO_CHUNK else ctrl).sendto(pkt, dest)
             if log:
                 while logged < len(drone.sp_log):
@@ -1188,6 +1204,8 @@ def serve(args) -> None:
     except KeyboardInterrupt:
         pass
     finally:
+        if web_server:
+            web_server.close()
         if log:
             log.close()
 
@@ -1206,6 +1224,7 @@ def main(argv=None) -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--bind", default="0.0.0.0")
     ap.add_argument("--port", type=int, default=c.CONTROL_PORT)
+    ap.add_argument("--web-port", type=int, default=8080, help="port of the bench-check page (I-27), 0 for none")
     ap.add_argument("--target", choices=("split", "single"), default="split")
     ap.add_argument("--video", default="synthetic", help="synthetic, or a .mjpeg file of concatenated JPEG frames")
     ap.add_argument("--fps", type=int, default=20, choices=range(5, 31), metavar="5..30")

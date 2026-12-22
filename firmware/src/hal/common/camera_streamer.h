@@ -34,6 +34,8 @@ public:
                    const VideoControl& control, QueueHandle_t& session_mailbox, EventLog& events);
     Status begin(const Config& cfg);                 // esp_camera_init(). ERR_IO sets CAM_FAULT, and tg_video is not started.
     void   setFrameTap(FrameTap tap, void* ctx);     // before the task starts. SdRecorder::frameTap.
+    // Every good frame while video is on, with or without an app session: BenchWebServer::frameTap (I-27).
+    void   setBenchTap(FrameTap tap, void* ctx);     // before the task starts
     void   taskLoop();                               // body of tg_video. Never returns.
     Stats  stats() const;                            // any task
     bool   faulted() const;                          // 3 capture timeouts in a row
@@ -44,6 +46,7 @@ private:
     void closeWindow(uint32_t now_ms);
     UdpEndpoint& socket_; const IClock& clock_; SemaphoreHandle_t& ctrl_mutex_; const VideoControl& control_;
     QueueHandle_t& session_mailbox_; EventLog& events_; FrameTap tap_ = nullptr; void* tap_ctx_ = nullptr;
+    FrameTap bench_tap_ = nullptr; void* bench_ctx_ = nullptr;
     VideoChunker chunker_; uint8_t staging_[1428] = {}; uint32_t control_generation_ = 0, last_sent_ms_ = 0;
     uint8_t discard_frames_ = 0, timeout_streak_ = 0;
     VideoControl local_control_{}; VideoSettings active_{1, 20, 12, 1}; bool have_control_ = false;

@@ -227,3 +227,39 @@ Run `tools/prepush.sh` on a Mac with the test iPhone attached (`TG_DEVICE=...`) 
 - I-23 needs no code: parameter 17 `CAM_XCLK_KHZ` already takes 10000, 16000, and 20000 and applies at the next
   boot. Gate 3 test 5 is where the value is chosen.
 
+## 7. Option I-27: the bench-check web page
+
+The drone serves one page at `http://192.168.4.1/` with video, battery, checks, and parameters, for bench work without
+the iPhone app. Flying stays with the app.
+
+- **No way to fly.** `web::kRoutes` in `core/bench_web.h` is the whole interface: the page, status, parameters, one
+  camera frame, set a parameter, save. The server reaches the drone through four hooks, none of which leads to
+  commands, setpoints, or motors. `tools/tests/test_bench_page.py` checks this against the source.
+- **The flight link wins.** The server runs only in `CALIBRATING`, `DISARMED_SAFE`, and `EMERGENCY_DISARMED`, with no app
+  heartbeat for 2000 ms and a degrade level below 3. Otherwise `tg_web` stops it and frees its sockets and memory, and
+  it returns after 1000 ms of clear conditions. The check runs every 50 ms, and a browser that has stopped reading can
+  delay the end of a request by its socket timeout of 1 s. TGLP, the sockets on 47800 and 47801, and the one-station
+  limit of the access point are unchanged, so a laptop on the page and the phone cannot be connected together.
+- **Parameters.** The `SET_PARAM` rules of 3.1.5 apply, and on top of them the page may write only in `DISARMED_SAFE` and
+  `EMERGENCY_DISARMED`, also for live parameters. Saving goes through the same `SAVE_PARAMS` path in `tg_monitor`.
+- **Other web sites cannot use it.** Requests must name the drone by IPv4 address, which stops DNS rebinding, and writes
+  need the `X-TopGun-Bench` header, which another site cannot send. Anyone with the Wi-Fi passphrase can open the page,
+  the same trust the app link has. It is plain HTTP inside WPA2.
+- **Video** is one JPEG per request, so a slow link lowers the frame rate and adds no delay. `tg_video` copies a frame only
+  while a browser is waiting for one; with the app connected the cost is one atomic load per frame.
+- **Memory.** 96 KB of PSRAM for the frame, 4 KB of stack for `tg_web`, and about 5 KB of stack plus sockets for the server
+  while it runs. The budget of 1.2.2 has no line for these.
+
+- **Flash.** The page adds about 52 KB: split 0xf4a20, single 0xff720, split with every option 0x10ce00, at most 35 % of
+  the application partition.
+
+Run so far, without hardware: the rules in the host tests, the page in Chromium against the mock drone, and
+`BenchWebServer` itself on ESP-IDF's Linux target with Chromium (page, video, set, save, refusals, and closing in about
+100 ms, also with a client that had stopped reading). `Orchestrator`'s side has only been compiled. To check on the XIAO:
+
+| Gate | Check |
+| --- | --- |
+| Gate 0 Part B | The page loads on an iPhone, an Android phone, and a laptop. With the page and its video open, `stats` shows at least 96 KB of free heap and a largest block of at least 32 KB. |
+| Gate 0 Part B | Connecting the app closes the page (`bench page closed` on the console). After 20 rounds of opening the page and connecting the app, the free heap is back within 2 KB. |
+| Gate 1 | Arming, with the app and with the controller hook if fitted, closes the page, and the RC frame interval stays inside its limits. |
+| Gate 3 | Record the page's frame rate at each video size. The app's rate and latency are the same as with `TG_FEATURE_WEB=0`. |
