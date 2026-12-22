@@ -34,6 +34,15 @@ the Mac's address. Debug builds then talk to that address on any Wi-Fi network i
 real drone, `tools/mock_app.py --drone 192.168.4.1 --script tools/scripts/<name>.json` runs the Gate 0 scripts
 (`session`, `commands`, `stale_packets`, `bench_smoke`, `link_loss_failsafe`).
 
+## Bench checks in a browser
+
+Join the drone's Wi-Fi with any phone or laptop and open `http://192.168.4.1/`. The page shows the video, the battery,
+the bench checks, and the settings, which can be changed while the drone is disarmed. It can't arm, fly, or run a motor.
+The drone takes the page down while the iPhone app is connected and while the motors are armed.
+
+To try it without a drone, run `python3 tools/mock_drone.py --bind 127.0.0.1` and open `http://127.0.0.1:8080/`. The page
+is `firmware/web/bench.html`; after editing it, run `python3 tools/gen_bench_page.py`.
+
 ## After adding or removing a Swift file in the app
 
 ```sh
@@ -52,6 +61,8 @@ Set your own bundle id and signing team in Xcode before running on a device; `co
   Betaflight's own flags read over MSP. Read-only; parameter 42 turns it off. See section 6.1.
 - I-9 forward rangefinder, software side (split target, `-DTG_FEATURE_TOF=1`, environment `split_fc_full`): a
   VL53L1X stops assisted flight from pitching forward below 1.5 m and backs off below 1.0 m. See section 6.2.
+- I-26 bench-check web page (both targets, on by default, `-DTG_FEATURE_WEB=0` leaves it out): see above and section 7
+  of `docs/hardware_gated_values.md`.
 - I-23 camera clock: parameter 17 already selects 10, 16, or 20 MHz; Gate 3 picks the value.
 
 ## Safety

@@ -15,6 +15,7 @@
 #include "setpoint_mux.h"
 #include "shared_state.h"
 #include "tg_config.h"
+#include "hal/common/bench_web_server.h"
 #include "hal/common/camera_streamer.h"
 #include "hal/common/clock_esp.h"
 #include "hal/common/crsf_controller_input.h"
@@ -71,6 +72,14 @@ private:
     static void tofTask(void* self);                // TofVl53l1x::taskLoop()
     StandoffLevel updateStandoff(uint32_t now_ms);  // tg_state step 9b (I-9)
 #endif
+#if TG_FEATURE_WEB
+    static void webTask(void* self);                // web::BenchGate, then BenchWebServer::setAllowed() (I-26)
+    static BenchWebServer::Hooks webHooks(Orchestrator* self);
+    static bool hookWebStatus(void* ctx, web::StatusView& out);
+    static int32_t hookWebParamValue(void* ctx, uint8_t id);
+    static CommandResult hookWebParamSet(void* ctx, uint8_t id, int32_t value, int32_t& current_out);
+    static CommandResult hookWebParamSave(void* ctx);
+#endif
     void netRxIteration();
     void stateTick(uint32_t now_ms);
     void telemIteration(uint32_t now_ms);
@@ -119,6 +128,9 @@ private:
     ForwardStandoff standoff_; uint32_t tof_seq_seen_ = 0, tof_begin_ms_ = 0;
     StandoffLevel standoff_reported_ = StandoffLevel::CLEAR; bool standoff_resend_ = false;
 #endif
+#if TG_FEATURE_WEB
+    BenchWebServer web_;
+#endif
     // tg_state only
     RxCommand pending_[4]{}; uint8_t pending_count_ = 0; ShaperOutput last_shaper_{}; uint32_t param_generation_ = 0;
     uint32_t reboot_at_ms_ = 0; uint16_t save_cmd_seq_ = 0; uint16_t session_id_seen_ = 0; uint16_t late_ticks_1s_ = 0;
@@ -134,6 +146,8 @@ private:
     // begin(), then read-only
     bool nvs_fault_ = false, cam_ok_ = false;
     std::atomic<uint32_t> acks_dropped_{0};
+    // For the bench page (I-26). saved_generation_: params_.generation() at the last boot or good save.
+    std::atomic<uint32_t> saved_generation_{0}, saves_done_{0}; std::atomic<bool> last_save_ok_{true};
     std::atomic<uint16_t> prearm_mask_{0};          // tg_state, for ERR_BUSY acks sent by tg_net_rx
 };
 

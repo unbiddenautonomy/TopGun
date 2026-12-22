@@ -86,6 +86,11 @@ void CameraStreamer::setFrameTap(FrameTap tap, void* ctx) {
     tap_ctx_ = ctx;
 }
 
+void CameraStreamer::setBenchTap(FrameTap tap, void* ctx) {
+    bench_tap_ = tap;
+    bench_ctx_ = ctx;
+}
+
 CameraStreamer::Stats CameraStreamer::stats() const {
     portENTER_CRITICAL(&stats_lock_);
     const Stats s = stats_;
@@ -240,6 +245,10 @@ void CameraStreamer::taskLoop() {
                 }
             }
         }
+
+        // 4c. Bench-check page (I-26). Returns at once unless a browser is waiting for a frame.
+        if (bench_tap_ != nullptr && discard_frames_ == 0 && have_control_ && local_control_.enabled)
+            bench_tap_(bench_ctx_, fb->buf, fb->len, capture_ts_ms, static_cast<uint16_t>(fb->width), static_cast<uint16_t>(fb->height));
 
         // 5. Return the frame unsent when video is off, unbound, inside the frame cap, too large, or being discarded.
         bool send = true;

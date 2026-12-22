@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TopGun bench check</title>
+<link rel="icon" href="data:,">
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: #eef0ee; --panel: #fbfcfa; --ink: #18201c; --soft: #56615b; --line: #d2d8d3;
+  --ok: #1c6b45; --bad: #a83a14; --act: #1d4f8f; --act-ink: #fff; --well: #101512;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #121614; --panel: #1b211e; --ink: #e8ece9; --soft: #9faaa4; --line: #343d38;
+          --ok: #6fc897; --bad: #f2936c; --act: #8fbcf2; --act-ink: #0d1a2a; --well: #080a09; }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+main, header { max-width: 1120px; margin: 0 auto; padding: 0 20px; }
+header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; padding-top: 20px; padding-bottom: 14px; }
+h1 { font-size: 1.25rem; margin: 0; }
+h2 { font-size: 1.05rem; margin: 0 0 8px; }
+h3 { font-size: .95rem; margin: 24px 0 4px; }
+p { margin: 0; }
+#state { color: var(--soft); }
+.soft, small { color: var(--soft); font-size: .875rem; }
+.num { font-variant-numeric: tabular-nums; }
+.top { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 20px; align-items: start; }
+.view { position: relative; background: var(--well); aspect-ratio: 4 / 3; border-radius: 6px; overflow: hidden; }
+.view img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.view.stale img { opacity: .3; }
+.view p { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; padding: 24px; color: #dfe5e1; }
+.under { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding-top: 8px; min-height: 44px; }
+.volts { font-size: 2.5rem; line-height: 1.1; font-weight: 600; }
+.checks { list-style: none; margin: 18px 0 0; padding: 0; }
+.checks li { display: grid; grid-template-columns: 1.5rem 1fr; padding: 9px 0; border-top: 1px solid var(--line); }
+.checks b { font-weight: 600; }
+.checks span { display: block; color: var(--soft); font-size: .9rem; overflow-wrap: anywhere; }
+.checks i { font-style: normal; font-weight: 700; color: var(--ok); }
+.checks .bad i, .checks .bad span { color: var(--bad); }
+.checks .na i { color: var(--soft); }
+section { margin-top: 36px; }
+.row { display: grid; grid-template-columns: minmax(0, 1fr) 250px; gap: 4px 20px; align-items: center; padding: 9px 0; border-top: 1px solid var(--line); }
+.row label { display: block; }
+.ctl { display: flex; align-items: center; gap: 8px; }
+.row .msg { grid-column: 1 / -1; font-size: .875rem; }
+.msg.bad { color: var(--bad); }
+.msg.ok { color: var(--ok); }
+input, select, button { font: inherit; color: inherit; min-height: 40px; border-radius: 5px; border: 1px solid var(--line); background: var(--panel); padding: 6px 10px; }
+input { width: 7rem; text-align: right; }
+select { max-width: 11rem; }
+.unit { color: var(--soft); min-width: 2rem; font-size: .9rem; }
+button { cursor: pointer; white-space: nowrap; }
+button.go { background: var(--act); border-color: var(--act); color: var(--act-ink); }
+button:disabled, input:disabled, select:disabled { opacity: .5; cursor: default; }
+:focus-visible { outline: 3px solid var(--act); outline-offset: 2px; }
+#bar { position: sticky; bottom: 0; background: var(--panel); border-top: 1px solid var(--line); margin-top: 24px; }
+#bar div { max-width: 1120px; margin: 0 auto; padding: 10px 20px; display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; }
+#lost { background: var(--bad); color: var(--bg); }
+#lost div { max-width: 1120px; margin: 0 auto; padding: 12px 20px; }
+dl { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 0 28px; margin: 8px 0 0; }
+dl div { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; border-top: 1px solid var(--line); }
+dt { color: var(--soft); }
+dd { margin: 0; text-align: right; }
+summary { cursor: pointer; font-weight: 600; padding: 8px 0; }
+footer { max-width: 1120px; margin: 32px auto 0; padding: 0 20px 28px; }
+@media (max-width: 760px) {
+  .top { grid-template-columns: minmax(0, 1fr); }
+  .row { grid-template-columns: minmax(0, 1fr); }
+}
+</style>
+</head>
+<body>
+<div id="lost" role="alert" hidden><div><strong>No contact with the drone.</strong>
+  Check that this device is on the drone's Wi-Fi. The drone also closes this page while the iPhone app is connected,
+  while the motors are armed, and when it is too hot or low on memory. It reconnects by itself.</div></div>
+<header>
+  <h1>TopGun bench check</h1>
+  <p id="state" role="status">Connecting</p>
+</header>
+<main>
+  <div class="top">
+    <div>
+      <div class="view" id="view"><img id="img" alt="Live view from the drone's camera" hidden><p id="novideo">Waiting for video</p></div>
+      <div class="under"><span class="soft num" id="vinfo"></span><button id="vbtn" type="button">Pause video</button></div>
+    </div>
+    <div>
+      <h2>Battery</h2>
+      <p class="volts num" id="volts">–</p>
+      <p class="soft" id="vnote"></p>
+      <ul class="checks" id="checks"></ul>
+    </div>
+  </div>
+  <section>
+    <h2>Settings</h2>
+    <p class="soft" id="snote">Reading the settings</p>
+    <div id="params"></div>
+  </section>
+  <section>
+    <details><summary>Details</summary><dl class="num" id="details"></dl></details>
+  </section>
+</main>
+<div id="bar" hidden><div>
+  <span id="barmsg"></span><button class="go" id="save" type="button">Save to the drone</button>
+</div></div>
+<footer class="soft">This page can't arm the drone or run the motors. Fly with the iPhone app.</footer>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+const STATES = ["Starting", "Calibrating, keep it still", "Disarmed", "Armed", "Flying", "Flying, assisted",
+                "Failsafe", "Emergency stop latched"];
+const FAULTS = [
+  [2, "The camera isn't working"], [3, "microSD card error"], [4, "Settings memory failed, so defaults are in use"],
+  [5, "Last restart: the watchdog"], [6, "Last restart: the supply voltage dropped"], [7, "A task is low on stack"],
+  [8, "Low on memory"], [9, "Motor output failed"], [10, "Last restart: a firmware crash"]];
+const P = { calibrated: 2, tilt: 3, bench: 6, fc: 7, gyro: 8, degraded: 10, latched: 11 };   // prearm bits
+const F = { imu: 0, fc: 1, cam: 2 };                                                            // fault bits
+const DEGRADE = ["Normal", "Video reduced", "Video at minimum", "Video off", "Critical"];
+const ONOFF = { 0: "Off", 1: "On" };
+
+// id: [group, label, scale, unit, note, options]. Shown value = stored value * scale.
+const META = {
+  1: ["Flight limits", "Manual tilt limit", .01, "°"],
+  2: ["Flight limits", "Assisted tilt limit", .01, "°"],
+  3: ["Flight limits", "Manual turn rate limit", .1, "°/s"],
+  4: ["Flight limits", "Assisted turn rate limit", .1, "°/s"],
+  5: ["Flight limits", "Throttle ceiling", .01, "%"],
+  6: ["Flight limits", "Throttle range above hover", .01, "%"],
+  7: ["Flight limits", "Throttle range below hover", .01, "%"],
+  8: ["Flight limits", "Starting guess for hover throttle", .01, "%", "The drone learns the real value in flight."],
+  43: ["Flight limits", "Stop short of obstacles ahead", 1, "", "Assisted flight only, with the forward sensor fitted.", ONOFF],
+  9: ["Battery", "Low battery warning", .001, "V"],
+  10: ["Battery", "Land when below", .001, "V"],
+  11: ["Battery", "Cut the motors when below", .001, "V"],
+  12: ["Battery", "Lowest voltage to arm", .001, "V"],
+  13: ["Battery", "Battery and wiring resistance", 1, "mΩ"],
+  21: ["Battery", "Voltage reading scale", 1, "ppm"],
+  22: ["Battery", "Voltage reading offset", 1, "mV"],
+  20: ["Lost link", "Throttle while descending", .01, "%", "Share of hover throttle."],
+  37: ["Lost link", "Descent time", .001, "s"],
+  16: ["Camera and Wi-Fi", "Video size", 1, "", "", { 0: "320 × 240", 1: "640 × 480", 2: "800 × 600" }],
+  41: ["Camera and Wi-Fi", "Camera zoom", 1, "", "", { 1: "1×", 2: "2×" }],
+  18: ["Camera and Wi-Fi", "Flip the picture upside down", 1, "", "", ONOFF],
+  19: ["Camera and Wi-Fi", "Mirror the picture", 1, "", "", ONOFF],
+  17: ["Camera and Wi-Fi", "Camera clock", .001, "MHz"],
+  14: ["Camera and Wi-Fi", "Wi-Fi channel", 1, "", "0 picks a quiet channel."],
+  15: ["Camera and Wi-Fi", "Transmit power", .25, "dBm"],
+  35: ["Camera and Wi-Fi", "Join a router instead of making its own Wi-Fi", 1, "",
+       "The drone can't arm in this mode, and this page moves to the address the router gives it.", ONOFF],
+  38: ["Flight controller", "Reversed angle readings", 1, "", "Match these to how the drone really tilts.",
+       { 0: "None", 1: "Roll", 2: "Pitch", 3: "Roll, pitch", 4: "Yaw", 5: "Roll, yaw", 6: "Pitch, yaw", 7: "All three" }],
+  42: ["Flight controller", "Ask why it won't arm", 1, "", "", ONOFF],
+  36: ["Tuning", "Motion sensor mounting", 1, "", "Code from section 4.2 of the blueprint."],
+  39: ["Tuning", "Level trim, roll", .01, "°"],
+  40: ["Tuning", "Level trim, pitch", .01, "°"],
+  32: ["Tuning", "Angle gain", .001, "/s"],
+  23: ["Tuning", "Roll rate P", 1e-6, ""], 24: ["Tuning", "Roll rate I", 1e-6, ""], 25: ["Tuning", "Roll rate D", 1e-6, ""],
+  26: ["Tuning", "Pitch rate P", 1e-6, ""], 27: ["Tuning", "Pitch rate I", 1e-6, ""], 28: ["Tuning", "Pitch rate D", 1e-6, ""],
+  29: ["Tuning", "Yaw rate P", 1e-6, ""], 30: ["Tuning", "Yaw rate I", 1e-6, ""], 31: ["Tuning", "Yaw rate D", 1e-6, ""],
+  33: ["Tuning", "Gyro filter", 1, "Hz"], 34: ["Tuning", "D-term filter", 1, "Hz"],
+};
+const RESULTS = {
+  ERR_STATE: "Not changed: the drone has to be disarmed.", ERR_ARG: "Not changed: the value is out of range.",
+  ERR_UNSUPPORTED: "Not changed: this drone's hardware can't do that.", ERR_BUSY: "Not changed: the drone is busy. Try again.",
+  ERR_STORAGE: "The drone could not write its memory.",
+};
+
+let status = null, lastOk = 0, params = new Map(), paramsLoaded = false, videoOn = true, lastFrame = 0, frames = [];
+let saving = null, barNote = "";
+
+async function ask(path, body) {
+  const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 3000);
+  try {
+    const opt = { signal: stop.signal, cache: "no-store" };
+    if (body !== undefined) Object.assign(opt, { method: "POST", body, headers: { "X-TopGun-Bench": "1" } });
+    const r = await fetch(path, opt);
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    return r.status === 204 ? null : path === "/api/frame.jpg" ? await r.blob() : await r.json();
+  } finally { clearTimeout(timer); }
+}
+
+// ---- Status
+const bit = (mask, n) => (mask >> n & 1) === 1;
+const deg = c => (Math.abs(c) / 100).toFixed(1) + "°";
+const raw = id => params.has(id) ? params.get(id).value : null;
+
+function checkRows(s) {
+  const rows = [], add = (name, good, text) => rows.push([name, good, text]);
+  if (bit(s.prearm, P.latched)) add("Emergency stop", false, "Latched. Clear it in the iPhone app, or restart the drone.");
+  add("Camera", !bit(s.faults, F.cam), bit(s.faults, F.cam) ? "No picture. Check that the camera ribbon is fully seated."
+      : (s.cam_fps_x10 / 10).toFixed(0) + " frames a second");
+  if (s.target === "split") {
+    const bad = bit(s.faults, F.fc) || bit(s.prearm, P.fc);
+    add("Flight controller", !bad, bad ? "Not ready. It needs the battery connected and both signal wires in place." : "Answering");
+  } else {
+    add("Motion sensor", !bit(s.faults, F.imu), bit(s.faults, F.imu) ? "Not answering. Check its wiring." : "Answering");
+  }
+  add("Calibration", !bit(s.prearm, P.calibrated), bit(s.prearm, P.calibrated) ? "Not done. Set the drone level and still, then restart it." : "Done");
+  const tilt = bit(s.prearm, P.tilt), moving = bit(s.prearm, P.gyro);
+  add("Level and still", s.roll_cdeg === null ? null : !(tilt || moving), s.roll_cdeg === null ? "No angle reading yet"
+      : (Math.max(Math.abs(s.roll_cdeg), Math.abs(s.pitch_cdeg)) < 50 ? "Level" : deg(s.roll_cdeg) + (s.roll_cdeg < 0 ? " left, " : " right, ") + deg(s.pitch_cdeg) + (s.pitch_cdeg < 0 ? " nose down" : " nose up"))
+        + (moving ? ", moving" : ""));
+  if (bit(s.prearm, P.bench)) add("Wi-Fi mode", false, "Joined to a router, so the drone can't arm. Turn that off below and restart it.");
+  for (const [n, text] of FAULTS) if (n !== F.cam && bit(s.faults, n)) add("Fault", false, text);
+  if (s.degrade > 0) add("Load", false, DEGRADE[s.degrade] + ", " + s.temp_c + " °C");
+  return rows;
+}
+
+function showStatus(s) {
+  $("state").textContent = STATES[s.state] || "Unknown state";
+  const v = s.vbat_mv, warn = raw(9), arm = raw(12);
+  $("volts").textContent = v === null ? "–" : (v / 1000).toFixed(2) + " V";
+  $("vnote").textContent = v === null ? "No reading. That's normal on USB power alone."
+    : arm !== null && v < arm ? "Too low to arm. Charge it to at least " + (arm / 1000).toFixed(1) + " V."
+    : warn !== null ? "Enough to arm. The low battery warning comes at " + (warn / 1000).toFixed(1) + " V." : "";
+  $("vnote").className = v !== null && arm !== null && v < arm ? "msg bad" : "soft";
+  $("checks").replaceChildren(...checkRows(s).map(([name, good, text]) => el("li", { className: good === null ? "na" : good ? "" : "bad" },
+    el("i", { textContent: good === null ? "–" : good ? "✓" : "!" }), el("div", {}, el("b", { textContent: name }), el("span", { textContent: text })))));
+  const d = [["Firmware", s.fw + ", " + (s.target === "split" ? "split" : "single ESP32")],
+    ["Running for", Math.floor(s.uptime_s / 60) + " min " + s.uptime_s % 60 + " s"],
+    ["Wi-Fi signal", s.rssi_dbm === null ? "–" : s.rssi_dbm + " dBm"], ["Wi-Fi channel", s.wifi_channel || "router's"],
+    ["Chip temperature", s.temp_c + " °C"], ["Processor load", s.cpu0_pct + " %, " + s.cpu1_pct + " %"],
+    ["Free memory", s.heap_free_kb + " KB"], ["Lowest free memory", s.heap_min_kb + " KB"],
+    ["Current", s.current_ca === null ? "–" : (s.current_ca / 100).toFixed(2) + " A"],
+    ["Charge used", s.mah_used === null ? "–" : s.mah_used + " mAh"],
+    ["Heading", s.yaw_cdeg === null ? "–" : (s.yaw_cdeg / 100).toFixed(1) + "°"],
+    ["Barometer height", s.alt_cm === null ? "–" : (s.alt_cm / 100).toFixed(2) + " m"]];
+  if (s.target === "split") d.push(["Arming flags", s.fc_arm_count ? "0x" + (s.fc_arm_flags >>> 0).toString(16) : "–"]);
+  $("details").replaceChildren(...d.map(([k, x]) => el("div", {}, el("dt", { textContent: k }), el("dd", { textContent: x }))));
+}
+
+// Old readings must not pass for current ones.
+function hideReadings() {
+  $("volts").textContent = "–";
+  $("vnote").textContent = "";
+  $("checks").replaceChildren();
+  $("details").replaceChildren();
+}
+
+function showBar() {
+  const s = status;
+  if (saving !== null && s && !s.save_busy && s.save_count !== saving) {
+    saving = null;
+    barNote = s.save_ok ? "Saved." : "The drone could not save. The changes are still in use until it restarts.";
+    if (s.save_ok) setTimeout(() => { if (barNote === "Saved.") { barNote = ""; showBar(); } }, 4000);
+  }
+  const unsaved = !!s && s.unsaved;
+  $("bar").hidden = !unsaved && !barNote && saving === null;
+  $("barmsg").textContent = saving !== null ? "Saving" : barNote || "Changes are in use now, but a restart loses them until you save.";
+  $("save").hidden = !unsaved && saving === null;
+  $("save").disabled = saving !== null || !s || !s.can_edit;
+}
+
+function applyEditable() {
+  const on = !!status && status.can_edit && saving === null && online();
+  for (const c of $("params").querySelectorAll("input, select, button")) c.disabled = !on;
+  if (paramsLoaded) $("snote").textContent = status && !status.can_edit && saving === null
+    ? "Settings can be changed once the drone is disarmed."
+    : "Changes apply as soon as you set them. Save them to keep them after a restart.";
+}
+
+const online = () => performance.now() - lastOk < 2500 && lastOk > 0;
+
+async function statusLoop() {
+  for (;;) {
+    if (!document.hidden) {
+      try {
+        const s = await ask("/api/status");
+        const restarted = status && s.uptime_s < status.uptime_s;
+        const back = !online();
+        status = s;
+        lastOk = performance.now();
+        if (restarted) saving = null;
+        if (!paramsLoaded || back || restarted) await loadParams();
+        showStatus(s);
+      } catch (e) { /* online() turns false on its own */ }
+      const gone = !online();
+      if (gone) { $("state").textContent = lastOk ? "Not connected" : "Connecting"; saving = null; hideReadings(); }
+      $("lost").hidden = !(gone && performance.now() > 3000);
+      showBar();
+      applyEditable();
+    }
+    await sleep(500);
+  }
+}
+
+// ---- Settings
+const places = scale => scale >= 1 ? 0 : Math.max(0, Math.round(-Math.log10(scale === .25 ? .01 : scale)));
+const shown = (p, v) => String(Number((v * p.scale).toFixed(places(p.scale))));
+const withUnit = (p, text) => text + (!p.unit ? "" : /^[°%]/.test(p.unit) ? p.unit : " " + p.unit);
+
+async function loadParams() {
+  const list = await ask("/api/params");
+  const typing = document.activeElement && $("params").contains(document.activeElement);
+  if (paramsLoaded && typing) { for (const p of list) Object.assign(params.get(p.id), { value: p.value }); return; }
+  params = new Map();
+  const groups = new Map();
+  const order = Object.values(META).map(m => m[0]).concat("Other");
+  for (const p of list) {
+    const m = META[p.id] || ["Other", p.name, 1, "", "", undefined];
+    Object.assign(p, { group: m[0], label: m[1], scale: m[2], unit: m[3], note: m[4] || "", options: m[5] });
+    params.set(p.id, p);
+    if (!groups.has(p.group)) groups.set(p.group, []);
+    groups.get(p.group).push(p);
+  }
+  const out = [];
+  for (const [name, items] of [...groups].sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0])))
+    out.push(el("h3", { textContent: name }), ...items.map(paramRow));
+  $("params").replaceChildren(...out);
+  paramsLoaded = true;
+}
+
+function paramRow(p) {
+  const id = "p" + p.id, choices = p.options ? Object.entries(p.options).map(([v, t]) => [Number(v), t])
+    : p.allowed.length ? p.allowed.map(v => [v, shown(p, v)]) : null;
+  const ctl = choices ? el("select", { id }, ...choices.map(([v, t]) => el("option", { value: v, textContent: t })))
+    : el("input", { id, type: "text", inputMode: p.min < 0 ? "text" : "decimal", autocomplete: "off" });
+  const set = el("button", { type: "button", className: "go", textContent: "Set", hidden: true });
+  const msg = el("p", { className: "msg", hidden: true });
+  msg.setAttribute("role", "status");
+  const say = (text, cls) => { msg.textContent = text; msg.className = "msg " + cls; msg.hidden = !text; };
+  const show = () => { ctl.value = choices ? p.value : shown(p, p.value); set.hidden = true; };
+  const typed = () => choices ? Number(ctl.value) : /^-?\d+([.,]\d+)?$/.test(ctl.value.trim())
+    ? Math.round(Number(ctl.value.trim().replace(",", ".")) / p.scale) : NaN;
+  const send = async () => {
+    const v = typed();
+    if (Number.isNaN(v)) return say("Enter a number.", "bad");
+    if (v < p.min || v > p.max) return say("Enter " + shown(p, p.min) + " to " + withUnit(p, shown(p, p.max)) + ".", "bad");
+    say("", "");
+    try {
+      const r = await ask("/api/param", "id=" + p.id + "&value=" + v);
+      p.value = r.value;
+      show();
+      if (r.result === "OK") say(p.boot ? "Set. Save it, then restart the drone to use it." : "Set.", "ok");
+      else say(RESULTS[r.result] || "Not changed: " + r.result, "bad");
+    } catch (e) { say("No answer from the drone. Check the value before you try again.", "bad"); }
+  };
+  ctl.addEventListener("input", () => { set.hidden = typed() === p.value; say("", ""); });
+  ctl.addEventListener("keydown", e => { if (e.key === "Enter" && !choices) send(); if (e.key === "Escape") { show(); say("", ""); } });
+  set.addEventListener("click", send);
+  show();
+  const named = choices && choices.find(c => c[0] === p.def);
+  const usual = "Default " + withUnit(p, named ? named[1] : shown(p, p.def))
+    + (choices ? "" : ", " + shown(p, p.min) + " to " + shown(p, p.max));
+  const notes = [p.note, usual + ".", p.boot ? "Used after a restart." : ""].filter(Boolean).join(" ");
+  return el("div", { className: "row" }, el("div", {}, el("label", { htmlFor: id, textContent: p.label }), el("small", { textContent: notes })),
+    el("div", { className: "ctl" }, ctl, el("span", { className: "unit", textContent: p.unit }), set), msg);
+}
+
+$("save").addEventListener("click", async () => {
+  const before = status.save_count;
+  barNote = "";
+  saving = before;
+  showBar();
+  applyEditable();
+  try {
+    const r = await ask("/api/save", "");
+    if (r.result !== "OK") { saving = null; barNote = RESULTS[r.result] || "Not saved: " + r.result; }
+  } catch (e) { saving = null; barNote = "No answer from the drone, so the changes may not be saved."; }
+  showBar();
+});
+
+// ---- Video: one frame at a time, so a slow link lowers the frame rate and never adds delay.
+function showVideo() {
+  const now = performance.now(), live = videoOn && lastFrame > 0 && now - lastFrame < 1500;
+  frames = frames.filter(t => now - t < 2000);
+  $("view").classList.toggle("stale", !live);
+  $("novideo").hidden = live;
+  $("novideo").textContent = !videoOn ? "Video paused" : status && bit(status.faults, F.cam) ? "The camera isn't working" : "Waiting for video";
+  $("vinfo").textContent = live ? $("img").naturalWidth + " × " + $("img").naturalHeight + ", " + Math.round(frames.length / 2) + " frames a second here" : "";
+}
+
+async function videoLoop() {
+  let old = null;
+  for (;;) {
+    let wait = 250;
+    if (videoOn && !document.hidden && online()) {
+      try {
+        const blob = await ask("/api/frame.jpg");
+        if (blob && videoOn) {
+          const url = URL.createObjectURL(blob);
+          $("img").src = url;
+          await $("img").decode();
+          $("img").hidden = false;
+          if (old) URL.revokeObjectURL(old);
+          old = url;
+          lastFrame = performance.now();
+          frames.push(lastFrame);
+          wait = 20;
+        }
+      } catch (e) { /* the next round tries again */ }
+    }
+    await sleep(wait);
+  }
+}
+$("vbtn").addEventListener("click", () => {
+  videoOn = !videoOn;
+  $("vbtn").textContent = videoOn ? "Pause video" : "Show video";
+  showVideo();
+});
+setInterval(showVideo, 500);
+statusLoop();
+videoLoop();
+</script>
+</body>
+</html>

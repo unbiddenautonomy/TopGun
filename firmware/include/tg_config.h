@@ -24,6 +24,8 @@ constexpr TaskDef kFcRx    {"tg_fc_rx",   3072, 21, 1};   // split only
 constexpr TaskDef kPhys    {"tg_phys",    3072, 19, 1};   // TG_FEATURE_PHYS_CTRL only
 constexpr TaskDef kSd      {"tg_sd",      4096,  5, 1};   // TG_FEATURE_SD only
 constexpr TaskDef kTof     {"tg_tof",     3072,  6, 1};   // TG_FEATURE_TOF only (I-9)
+constexpr TaskDef kWeb     {"tg_web",     4096,  4, 0};   // TG_FEATURE_WEB only (I-26). Starts and stops the HTTP server.
+constexpr uint32_t kWebServerStack = 5120;                // the server's own task, which exists only while it runs
 
 // Camera pins of the XIAO ESP32S3 Sense, GPIO numbers. PWDN and RESET are not connected (-1).
 constexpr int kCamXclk = 10, kCamPclk = 13, kCamVsync = 38, kCamHref = 47, kCamSda = 40, kCamScl = 39;

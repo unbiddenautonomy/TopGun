@@ -106,6 +106,9 @@ Orchestrator::Orchestrator()
 #if TG_FEATURE_TOF
       , tof_(clock_)
 #endif
+#if TG_FEATURE_WEB
+      , web_(webHooks(this), clock_, kTarget)
+#endif
 {
 }
 
@@ -174,6 +177,7 @@ void Orchestrator::begin() {
     }
     rebuildConfigs();
     param_generation_ = params_.generation();
+    saved_generation_.store(params_.generation());
     shared_.video_control = VideoControl{static_cast<uint8_t>(params_.value(ParamId::VIDEO_PROFILE_DEFAULT)), 0, 0xFF, 0, 0,
                                          true, 1, static_cast<uint8_t>(params_.value(ParamId::CAM_ZOOM))};
     shared_.capabilities.store(capability::ATTITUDE_25HZ);
@@ -204,7 +208,8 @@ void Orchestrator::begin() {
     wc.sta_ssid = TG_STA_SSID;
     wc.sta_psk = TG_STA_PSK;
     last_tx_power_ = wc.tx_power_qdbm;
-    if (wifi_.begin(wc) != Status::OK) {
+    const bool wifi_ok = wifi_.begin(wc) == Status::OK;
+    if (!wifi_ok) {
         shared_.init_failed.store(true);
         ESP_LOGE(kTag, "Wi-Fi start failed");
     } else {
@@ -248,6 +253,12 @@ void Orchestrator::begin() {
     const Status tofs = tof_.begin(TofVl53l1x::Config{I2C_NUM_0, TG_PIN_I2C_SDA, TG_PIN_I2C_SCL, 400000});
     if (tofs == Status::OK || tofs == Status::ERR_TIMEOUT || tofs == Status::ERR_IO) spawn(cfg::kTof, &Orchestrator::tofTask);
     else ESP_LOGE(kTag, "no VL53L1X at 0x29 (%u): assist keeps from flying forward", static_cast<unsigned>(tofs));
+#endif
+    // 10c. Bench-check page (I-26). The page works without video when the frame buffer cannot be allocated.
+#if TG_FEATURE_WEB
+    if (web_.begin() != Status::OK) ESP_LOGE(kTag, "bench page: no memory for video");
+    camera_.setBenchTap(&BenchWebServer::frameTap, &web_);
+    if (wifi_ok) spawn(cfg::kWeb, &Orchestrator::webTask);
 #endif
     if (cam_ok_) {
         shared_.capabilities.fetch_or(capability::CAMERA);
@@ -354,6 +365,23 @@ StandoffLevel Orchestrator::updateStandoff(uint32_t now) {
                             static_cast<int32_t>(level), standoff_.lastRangeMm(), 0, now));
     }
     return level;
+}
+#endif
+
+#if TG_FEATURE_WEB
+void Orchestrator::webTask(void* p) {
+    auto* self = static_cast<Orchestrator*>(p);
+    web::BenchGate gate;
+    for (;;) {
+        SessionInfo si{};
+        RxHeartbeat hb{};
+        if (xQueuePeek(self->shared_.session_mailbox, &si, 0) != pdTRUE) si.generation = 0;
+        if (xQueuePeek(self->shared_.hb_mailbox, &hb, 0) != pdTRUE) hb.valid = false;
+        const web::GateInput in{static_cast<FlightState>(self->shared_.flight_state.load()), hb.valid, hb.rx_ms, si.generation,
+                                self->shared_.degrade_level.load()};
+        self->web_.setAllowed(gate.step(in, self->clock_.nowMs()));
+        vTaskDelay(pdMS_TO_TICKS(50));
+    }
 }
 #endif
 
@@ -894,8 +922,12 @@ void Orchestrator::monitorIteration(uint32_t now) {
         bool good = false;
         if (fs == FlightState::DISARMED_SAFE || fs == FlightState::EMERGENCY_DISARMED) {
             shared_.flash_busy.store(true);
+            const uint32_t generation = params_.generation();   // read first: a change during the save stays unsaved
             good = params_.saveAll() == Status::OK;
+            if (good) saved_generation_.store(generation);
         }
+        last_save_ok_.store(good);
+        saves_done_.fetch_add(1);
         shared_.save_state.store(static_cast<uint8_t>(good ? SaveState::DONE_OK : SaveState::DONE_FAILED));
         if (shared_.flash_busy.load()) {
             vTaskDelay(pdMS_TO_TICKS(100));
@@ -1033,5 +1065,49 @@ CommandResult Orchestrator::hookReboot(void* ctx) {
     esp_restart();
     return CommandResult::OK;
 }
+
+// ---------------------------------------------------------------- bench page hooks (I-26)
+
+#if TG_FEATURE_WEB
+BenchWebServer::Hooks Orchestrator::webHooks(Orchestrator* self) {
+    return BenchWebServer::Hooks{self, &hookWebStatus, &hookWebParamValue, &hookWebParamSet, &hookWebParamSave};
+}
+
+bool Orchestrator::hookWebStatus(void* ctx, web::StatusView& out) {
+    auto* self = static_cast<Orchestrator*>(ctx);
+    if (xQueuePeek(self->shared_.snapshot_mailbox, &out.snap, 0) != pdTRUE) return false;
+    if (xQueuePeek(self->shared_.stats_mailbox, &out.sys, 0) != pdTRUE) return false;
+    out.target = kTarget;
+    out.fw_major = TG_FW_MAJOR;
+    out.fw_minor = TG_FW_MINOR;
+    out.fw_patch = TG_FW_PATCH;
+    out.save_busy = static_cast<SaveState>(self->shared_.save_state.load()) != SaveState::IDLE || self->shared_.flash_busy.load();
+    out.can_edit = web::editAllowed(out.snap.state) && !out.save_busy;
+    out.unsaved = self->params_.generation() != self->saved_generation_.load();
+    out.save_count = self->saves_done_.load();
+    out.save_ok = self->last_save_ok_.load();
+    return true;
+}
+
+int32_t Orchestrator::hookWebParamValue(void* ctx, uint8_t id) {
+    return static_cast<Orchestrator*>(ctx)->params_.value(static_cast<ParamId>(id));
+}
+
+// SET_PARAM as CommandRouter handles it, but only while disarmed, also for the parameters the app may change in flight.
+CommandResult Orchestrator::hookWebParamSet(void* ctx, uint8_t id, int32_t value, int32_t& current_out) {
+    auto* self = static_cast<Orchestrator*>(ctx);
+    current_out = 0;
+    if (paramDef(id) == nullptr) return CommandResult::ERR_ARG;
+    self->params_.get(id, current_out);
+    if (!web::editAllowed(static_cast<FlightState>(self->shared_.flight_state.load()))) return CommandResult::ERR_STATE;
+    if (self->shared_.flash_busy.load()) return CommandResult::ERR_BUSY;
+    if (!self->paramSupported(id, value)) return CommandResult::ERR_UNSUPPORTED;
+    const CommandResult r = hookParamSet(ctx, id, value);
+    self->params_.get(id, current_out);
+    return r;
+}
+
+CommandResult Orchestrator::hookWebParamSave(void* ctx) { return hookParamSave(ctx); }
+#endif
 
 }  // namespace tg
