@@ -32,6 +32,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from tglp import codec as c  # noqa: E402
+from tglp import udp  # noqa: E402
 from tglp.codec import CommandId, CommandResult, EventCode, FlightState as S, Reason as R  # noqa: E402
 
 SCENARIOS = ("nominal", "low_battery", "arm_refused", "busy", "version", "reboot_mid_session", "degrade_ladder",
@@ -1166,12 +1167,10 @@ def serve(args) -> None:
     logged = 0
     try:
         while True:
-            try:
-                data, addr = ctrl.recvfrom(2048)
-                for pkt, dest in drone.handle(data, addr, now_ms()):
+            got = udp.recv(ctrl, 2048)
+            if got:
+                for pkt, dest in drone.handle(got[0], got[1], now_ms()):
                     ctrl.sendto(pkt, dest)
-            except socket.timeout:
-                pass
             for pkt, dest in drone.tick(now_ms()):
                 (video if pkt[3] == c.MsgType.VIDEO_CHUNK else ctrl).sendto(pkt, dest)
             if log:

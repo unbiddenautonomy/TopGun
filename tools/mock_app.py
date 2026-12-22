@@ -51,6 +51,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from tglp import codec as c  # noqa: E402
+from tglp import udp  # noqa: E402
 
 
 def _flag_value(enum_cls, names) -> int:
@@ -382,17 +383,11 @@ def run(drone_ip: str, script: dict, port: int = c.CONTROL_PORT, video_port: int
         now = int((time.monotonic() - t0) * 1000)
         for pkt in runner.step(now):
             ctrl.sendto(pkt, (drone_ip, port))
-        try:
-            data, _ = ctrl.recvfrom(2048)
-            runner.client.on_control(data, now)
-        except (socket.timeout, BlockingIOError):
-            pass
-        try:
-            while True:
-                data, _ = vid.recvfrom(2048)
-                runner.client.on_video(data)
-        except (BlockingIOError, socket.timeout):
-            pass
+        got = udp.recv(ctrl, 2048)
+        if got:
+            runner.client.on_control(got[0], now)
+        while (got := udp.recv(vid, 2048)) is not None:
+            runner.client.on_video(got[0])
         if runner.finished(now):
             break
         if runner.t0_ms is None and now > timeout_s * 1000:
